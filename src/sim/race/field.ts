@@ -26,10 +26,12 @@ export class Field {
   private readonly rotation = new Quaternion();
 
   constructor(
-    private readonly sim: Pick<Simulation, "cars" | "conditions" | "recover">,
+    private readonly sim: Pick<Simulation, "cars" | "conditions" | "props" | "recover">,
     private readonly track: Track,
     private readonly config: SessionConfig,
     private readonly drivers: readonly Personality[],
+    /** Whether a person drives car `i`. */
+    private readonly person: (i: number) => boolean = (i) => i === 0,
   ) {
     this.progress = sim.cars.map((car) => new Progress(car, track));
     this.spans = sim.cars.map(() => CAR.halfWidth);
@@ -57,7 +59,7 @@ export class Field {
     const headway = this.headway[i];
     if (!headway || mine.distance > headway.distance + 4) this.headway[i] = { distance: mine.distance, since: 0 };
     else headway.since += dt;
-    if (driver.needsRescue || (mine.wrongWay && mine.offTrack) || (headway && headway.since > PATIENCE)) {
+    if (driver.needsRescue || mine.astray || (mine.wrongWay && mine.offTrack) || (headway && headway.since > PATIENCE)) {
       this.headway[i] = { distance: mine.goodDistance - 20, since: 0 };
       this.rescues++;
       this.sim.recover(mine.car, this.rescuePose(mine.car));
@@ -80,7 +82,7 @@ export class Field {
 
   rescuePose(car: Car): ReturnType<typeof rescueSpot> {
     const mine = this.progress.find((p) => p.car === car);
-    return rescueSpot(this.track, mine?.goodDistance ?? 0, car, this.sim.cars);
+    return rescueSpot(this.track, mine?.goodDistance ?? 0, car, this.sim);
   }
 
   private around(i: number, mine: Progress): Neighbour[] {
@@ -92,7 +94,7 @@ export class Field {
       if (ahead > length / 2) ahead -= length;
       else if (ahead < -length / 2) ahead += length;
       if (ahead > NOTICE_AHEAD || ahead < -NOTICE_BEHIND) return;
-      out.push({ car: other.car, ahead, lateral: other.here.lateral, pace: other.pace, halfSpan: this.spans[j] ?? CAR.halfWidth, player: j === 0 });
+      out.push({ car: other.car, ahead, lateral: other.here.lateral, pace: other.pace, halfSpan: this.spans[j] ?? CAR.halfWidth, player: this.person(j) });
     });
     return out;
   }

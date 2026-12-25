@@ -60,6 +60,11 @@ export class Stage {
     this.pipeline.setSize(width, height, pixelRatio);
   }
 
+  /** Call when things have been added to the scene, before they are first drawn. */
+  prepare(): void {
+    this.pipeline.prepare();
+  }
+
   draw(frame: Omit<ViewFrame, "time">): void {
     this.time += frame.dt;
     for (const view of this.views) view.update({ ...frame, time: this.time });

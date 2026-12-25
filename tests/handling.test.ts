@@ -1,7 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { Vector3 } from "three";
 import { beforeAll, describe, expect, test } from "vitest";
-import { IDLE, type CarInput } from "../src/sim/car";
+import { CAR, IDLE, type CarInput } from "../src/sim/car";
 import { BANK, BRIDGE, FIELD, JUMP, playground, type Level } from "../src/sim/level";
 import { Simulation, STEP } from "../src/sim/simulation";
 import { carSpec } from "../src/sim/carSpecs";
@@ -62,6 +62,32 @@ describe("on flat asphalt", () => {
     expect(t).toBeGreaterThan(2.5);
     expect(t).toBeLessThan(5);
     expect(Math.abs(sim.player.body.translation().x)).toBeLessThan(0.5);
+  });
+
+  test("half the throttle gives about half the push, at speed too", () => {
+    const gain = (throttle: number) => {
+      const sim = start();
+      reach(sim, 28);
+      const before = sim.player.speed;
+      drive(sim, 1, () => ({ ...IDLE, throttle }));
+      return sim.player.speed - before;
+    };
+    const [full, half, none] = [gain(1), gain(0.5), gain(0)];
+    expect((half - none) / (full - none)).toBeGreaterThan(0.4);
+    expect((half - none) / (full - none)).toBeLessThan(0.6);
+  });
+
+  test("the gear fits the speed while the wheels spin, and the shift light stays off", () => {
+    const sim = start();
+    const spinning = () => sim.player.wheels[2].spin * CAR.wheelRadius > sim.player.speed * 2;
+    let spun = 0;
+    drive(sim, 1.2, () => FLAT_OUT, () => {
+      if (!spinning()) return;
+      spun++;
+      expect(sim.player.gear).toBe(1);
+      expect(sim.player.rpm).toBeLessThan(0.94);
+    });
+    expect(spun).toBeGreaterThan(30);
   });
 
   test("the brake pedal stops the car, then reverses it", () => {

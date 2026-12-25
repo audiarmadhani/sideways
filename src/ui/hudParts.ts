@@ -1,5 +1,6 @@
 import type { CarPart, DamageState, HudState, MapDot, Standing } from "../game/contracts";
 import type { Level } from "../sim/level";
+import { MIN_BANKED } from "../sim/race";
 import { cached, calm, classIf, h, play, shownIf, svg, textOf, transformOf } from "./dom";
 import { formatDelta, formatNumber } from "./format";
 import { drawPlan } from "./planView";
@@ -136,7 +137,7 @@ interface StandingRow {
 /** One row per driver that slides up and down, so an overtake is something you can see happen. */
 export class StandingsList {
   readonly el = h("ol", { class: "standings" });
-  private readonly rows = new Map<string, StandingRow>();
+  private readonly rows = new Map<number, StandingRow>();
   private readonly setCount = cached((count: number) => {
     this.el.style.height = `${count * ROW_HEIGHT}rem`;
     this.el.hidden = count < 2;
@@ -151,20 +152,20 @@ export class StandingsList {
     this.setCount(standings.length);
     if (standings.length < 2) return;
     standings.forEach((standing, i) => {
-      const row = this.rows.get(standing.name) ?? this.addRow(standing);
+      const row = this.rows.get(standing.id) ?? this.addRow(standing);
       row.move(`translateY(${i * ROW_HEIGHT}rem)`);
       row.setRank(String(i + 1));
-      row.setGap(standing.finished ? "Done" : i === 0 ? "Leader" : standing.gap === null ? "" : formatDelta(standing.gap, 1));
+      row.setGap(standing.finished ? "Done" : standing.out ? "Out" : i === 0 ? "Leader" : standing.gap === null ? "" : formatDelta(standing.gap, 1));
     });
   }
 
-  private addRow({ name, colour, player }: Standing): StandingRow {
+  private addRow({ id, name, colour, player }: Standing): StandingRow {
     const rank = h("span", { class: "rank" });
     const gap = h("span", { class: "gap" });
     const el = h("li", { class: player ? "you" : "" }, rank, h("i", { class: "chip", attrs: { style: `background:${colour}` } }), h("span", { class: "name", text: name }), gap);
     this.el.append(el);
     const row = { el, move: transformOf(el), setRank: textOf(rank), setGap: textOf(gap) };
-    this.rows.set(name, row);
+    this.rows.set(id, row);
     return row;
   }
 }
@@ -254,7 +255,7 @@ export class DriftMeter {
       this.setAngle(`${Math.abs(degrees)}°`);
       // Positive angles mean the car travels to the right of its nose, so the nose points left.
       this.turnCar(`rotate(${-Math.max(-FAN_REACH, Math.min(FAN_REACH, degrees))}deg)`);
-    } else if (this.last > 0) {
+    } else if (total > this.lastTotal || this.last >= MIN_BANKED) {
       this.settle(this.last, total > this.lastTotal);
     }
     this.setLive(points > 0);

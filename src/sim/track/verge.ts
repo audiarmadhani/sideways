@@ -14,6 +14,10 @@ export const VERGE = 3.4;
 /** A car this far off a rally road is still on the stage, just losing time. */
 const WIDE = 20;
 const FENCE_GAP = 2.1;
+/** Past its last straight piece a rail bends away from the road over this many samples. */
+const FLARE = 6;
+/** How much further out its tip stands, metres. */
+const FLARE_OUT = 3;
 const SIDES = [-1, 1] as const;
 
 /** How far past the road edge a car still counts as being on the track. */
@@ -58,8 +62,8 @@ export function rallyBarriers(track: Track, terrain: Terrain): Barrier[] {
       if (s.bridge) run.push(s);
       else if (run.length > 0) {
         const [first, last] = [run[0]!.index, run.at(-1)!.index];
-        const whole = Array.from({ length: last - first + 5 }, (_, k) => track.at(first - 2 + k));
-        out.push({ points: whole.map((p) => track.point(p, side * (p.halfWidth + track.def.runoff))), side, loop: false, bridge: whole.map(() => true) });
+        const points = rail(track, terrain, first - 2, last + 2, side, (p) => track.point(p, side * (p.halfWidth + track.def.runoff)));
+        out.push({ points, side, loop: false, bridge: points.map(() => true) });
         run = [];
       }
     }
@@ -70,13 +74,27 @@ export function rallyBarriers(track: Track, terrain: Terrain): Barrier[] {
     const reach = Math.round(clamp(0.45 / Math.abs(sample.curvature), 5, 9));
     const along = Array.from({ length: reach * 2 + 1 }, (_, k) => track.at(sample.index - reach + k));
     if (along.some((s) => s.bridge || s.lift > 0)) continue;
-    const points = along.map((s) => {
+    const points = rail(track, terrain, sample.index - reach, sample.index + reach, outer, (s) => {
       const p = track.point(s, outer * (s.halfWidth + FENCE_GAP));
       return p.setY(p.y - 0.12);
     });
     out.push({ points, side: outer, loop: false, bridge: points.map(() => false) });
   }
   return out;
+}
+
+/** A rail from one sample to another, with ends that a car slides along instead of running into. */
+function rail(track: Track, terrain: Terrain, from: number, to: number, side: -1 | 1, foot: (s: TrackSample) => Vector3): Vector3[] {
+  return Array.from({ length: to - from + 1 + FLARE * 2 }, (_, i) => {
+    const index = from - FLARE + i;
+    const s = track.at(index);
+    const p = foot(s);
+    const k = Math.max(from - index, index - to, 0) / FLARE;
+    if (k === 0) return p;
+    p.addScaledVector(s.right, side * FLARE_OUT * k ** 1.5);
+    // Never lower than the road, or a car would climb over it.
+    return p.setY(Math.max(p.y, terrain.heightAt(p.x, p.z)));
+  });
 }
 
 /** Straw bales in a row on the outside of the corners that have nothing else there. */

@@ -11,6 +11,8 @@ import { MirrorKeeper } from "./mirror";
 import { Trash } from "./surface";
 
 export interface Pipeline {
+  /** Builds the shaders of everything in the scene, also of what isn't in view yet. The game would freeze when it first appears. */
+  prepare(): void;
   render(dt: number): void;
   /** Width and height in CSS pixels. Sizes the renderer too. */
   setSize(width: number, height: number, pixelRatio: number): void;
@@ -37,6 +39,7 @@ export function createPipeline(renderer: WebGLRenderer, scene: Scene, camera: Pe
   if (quality === "low") {
     renderer.toneMapping = ACESFilmicToneMapping;
     return {
+      prepare: () => void renderer.compile(scene, camera),
       render() {
         haze.uniforms.uHazeApart.value = 0;
         camera.layers.enable(HAZE_LAYER);
@@ -74,6 +77,12 @@ export function createPipeline(renderer: WebGLRenderer, scene: Scene, camera: Pe
   const mirror = new MirrorKeeper(picture.texture, contact.distance.texture, glow[0]?.texture ?? null, camera, MIRROR_STEPS[quality], trash);
 
   return {
+    prepare() {
+      // Shaders depend on what they draw into.
+      renderer.setRenderTarget(picture);
+      renderer.compile(scene, camera);
+      renderer.setRenderTarget(null);
+    },
     render() {
       const autoClear = renderer.autoClear;
       renderer.autoClear = true;

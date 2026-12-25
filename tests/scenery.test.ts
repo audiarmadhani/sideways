@@ -15,19 +15,22 @@ import { VERGE } from "../src/sim/track/verge";
 // Every corner of every model is measured, which takes a while on a busy machine.
 vi.setConfig({ testTimeout: 300_000 });
 
-/** Metres to the nearest road edge, measured against the centre line itself instead of the terrain's grid. */
-function roadDistance({ track }: Site, x: number, z: number): number {
-  let best = Infinity;
+/** The nearest road edge on the map, measured against the centre line itself instead of the terrain's grid. */
+function nearestRoad({ track }: Site, x: number, z: number): { readonly distance: number; readonly height: number } {
+  let best = { distance: Infinity, height: 0 };
   for (const a of track.samples) {
     const p = a.position;
     if (Math.abs(p.x - x) + Math.abs(p.z - z) > 60) continue;
     const q = track.at(a.index + 1).position;
     const [dx, dz] = [q.x - p.x, q.z - p.z];
     const k = Math.min(1, Math.max(0, ((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz)));
-    best = Math.min(best, Math.hypot(x - p.x - dx * k, z - p.z - dz * k) - a.halfWidth);
+    const distance = Math.hypot(x - p.x - dx * k, z - p.z - dz * k) - a.halfWidth;
+    if (distance < best.distance) best = { distance, height: p.y };
   }
   return best;
 }
+
+const roadDistance = (site: Site, x: number, z: number) => nearestRoad(site, x, z).distance;
 
 const circuits = TRACKS.filter((def) => def.style === "circuit").map((def) => [def.id, trackLevel(def)] as const);
 
@@ -50,10 +53,9 @@ describe.each(circuits)("%s scenery", (_id, level) => {
       if (seen.has(corner)) continue;
       seen.add(corner);
       if (site.terrain.distanceToRoad(x, z) > limit + 2) continue;
-      const near = site.track.locate(new Vector3(x, y, z)).sample;
+      const { distance: d, height } = nearestRoad(site, x, z);
       // Overhead: the gantry's beam and the arms of the lamps.
-      if (y > near.position.y + 6 && y < near.position.y + 9) continue;
-      const d = roadDistance(site, x, z);
+      if (y > height + 6 && y < height + 9) continue;
       if (d < limit) found.push(`${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}: ${d.toFixed(2)}`);
     }
     return found;

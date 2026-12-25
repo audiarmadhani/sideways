@@ -306,7 +306,10 @@ export class Police {
       }
       const target = player.position.clone().addScaledVector(player.velocity, 0.2 + distance * 0.015);
       const limit = this.cornerSpeed(cop, level, road.here.s, travel, car.speed);
-      return this.head(cop, this.onRoad(target, cop), Math.min(limit * 1.1, Math.max(player.car.speed + level.closing, 9)));
+      // Up to three stars it brakes along with the player. Otherwise it would push them right through the place they want to stop at.
+      const pushy = level.blockEvery !== null || !player.car.braking || behind < 0;
+      const speed = pushy ? Math.max(player.car.speed + level.closing, 9) : player.car.speed - 6;
+      return this.head(cop, this.onRoad(target, cop), Math.min(limit * 1.1, speed));
     }
 
     const direction = Math.sign(gap) || travel;
@@ -349,24 +352,46 @@ export class Police {
   private boxIn(cop: Cop, level: HeatLevel): void {
     const { player } = this;
     const { road } = cop;
-    const near = this.cops.filter((other) => inPlay(other) && other.road.position.distanceTo(player.position) < 16);
+    const toPlayer = (other: Cop) => other.road.position.distanceTo(player.position);
+    // The closest one picks first. Otherwise it would head for the far side straight through the player, and push them along.
+    const near = this.cops.filter((other) => inPlay(other) && toPlayer(other) < 16).sort((a, b) => toPlayer(a) - toPlayer(b));
     const rank = near.indexOf(cop);
-    const { behind } = this.fromPlayer(road.position);
+    // Up to three stars it takes two of them to hold a player who is trying to get away, and not right after a hit.
+    const trying = player.car.wheels.some((wheel) => Math.abs(wheel.spin) * CAR.wheelRadius > 1);
+    const alone = near.length === 1;
+    if (level.blockEvery === null && trying && toPlayer(cop) < (cop.rest > 0 ? 9 : 5.5) && (alone || cop.rest > 0)) {
+      // Stays clear for a moment, or it would be back against the player at once.
+      if (alone) cop.rest = Math.max(cop.rest, 2);
+      return this.giveWay(cop);
+    }
+    const { x: aside, behind } = this.fromPlayer(road.position);
     // Before the roadblock stars they leave a player who is still moving some room to wriggle out.
     const slack = level.blockEvery === null && player.car.speed > 1 ? 1.2 : 0;
     const nose = 4.4 + slack;
     const door = 2.3 + slack;
     const places = [[0, behind > 0 ? nose : -nose], [0, -nose], [-door, 0], [door, 0]] as const;
     const [x, back] = places[rank] ?? [cop.lane, 8];
-    const spot = this.onRoad(this.besidePlayer(x, back), cop);
+    // To the nose from behind goes round the side with more room.
+    const roundIt = back < 0 && behind > 0;
+    const { lateral, sample } = player.here;
+    const room = Math.abs(lateral) < 1 ? Math.sign(aside) || 1 : -Math.sign(lateral * player.forward.dot(sample.forward));
+    const spot = this.onRoad(roundIt ? this.besidePlayer(room * 3, -1) : this.besidePlayer(x, back), cop);
     const away = road.position.distanceTo(spot);
     if (away < 1.6 || (away < 3.5 && road.position.distanceTo(player.position) < 4.6)) {
-      // Up to three stars the brakes stay off, so a determined player can shove a way out.
-      cop.input = level.blockEvery === null ? IDLE : PARKED;
+      // Up to three stars the brakes come off once the player moves, so a determined one can shove a way out.
+      cop.input = level.blockEvery === null && player.car.speed > 1 ? IDLE : PARKED;
       cop.wanted = 0;
       return;
     }
     this.head(cop, spot, clamp(away * 1.2, 3, 6 + level.closing / 2));
+  }
+
+  /** Rolls clear of a player who is stuck against this car but trying to drive on. */
+  private giveWay(cop: Cop): void {
+    const { road } = cop;
+    const ahead = TMP.copy(road.position).sub(this.player.position).dot(road.forward) > 0;
+    cop.input = { ...IDLE, throttle: ahead ? 0.5 : 0, brake: ahead ? 0 : 0.5 };
+    cop.wanted = 0;
   }
 
   private head(cop: Cop, target: Vector3, wanted: number): void {

@@ -1,14 +1,19 @@
 import type { HudState, SessionConfig } from "../game/contracts";
 import type { Level } from "../sim/level";
+import { NameTags } from "./nameTags";
 import { cached, classIf, h, play, shownIf, svg, textOf, transformOf } from "./dom";
 import { formatCash, formatClock, formatDelta, formatDistance, formatNumber, formatTime, ordinalSuffix } from "./format";
 import { Dash, DamageDiagram, DriftMeter, Minimap, StandingsList } from "./hudParts";
+import { activePad } from "./input";
+import { Lesson } from "./lesson";
 
 const STAR = '<path d="M12 1.5l3.1 6.9 7.4.8-5.5 5 1.6 7.4L12 17.8l-6.6 3.8L7 14.2l-5.5-5 7.4-.8z"/>';
 const UTURN = '<path d="M6 21V9a6 6 0 0 1 12 0v6m-5-4 5 5 5-5" fill="none" stroke="currentColor" stroke-width="3.4"/>';
 const MIN_AIR = 0.3;
 const HURRY = 10;
 const GO_SHOWN = 900;
+/** From this close the circle on the road is in sight, metres. */
+const CIRCLE_IN_SIGHT = 40;
 
 /** The dashboard. update() runs every frame and only touches what looks different from the last one. */
 export class Hud {
@@ -20,19 +25,29 @@ export class Hud {
   private readonly dash = new Dash();
   private readonly race = racePanels();
   private readonly getaway = getawayPanels();
+  private readonly lastCall = lastCallPanel();
   private readonly countdown = h("div", { class: "countdown", attrs: { role: "status" } });
   private readonly setCountdown: (left: number | null) => void;
   private readonly wrongWay = h("div", { class: "banner wrong" }, svg("0 0 24 24", UTURN), h("span", { text: "Wrong way" }));
   private readonly showWrongWay = shownIf(this.wrongWay);
-  private readonly upsideDown = h("div", { class: "banner" }, h("kbd", { text: "R" }), h("span", { text: "Put it back on its wheels" }));
-  private readonly showUpsideDown = shownIf(this.upsideDown);
+  private readonly padButton = h("kbd", { text: "Y" });
+  private readonly rescueText = h("span");
+  private readonly rescue = h("div", { class: "banner" }, h("kbd", { text: "R" }), this.padButton, this.rescueText);
+  /** Why the player should have the car put back. */
+  private readonly showRescue = cached((reason: string | null) => {
+    this.rescue.hidden = reason === null;
+    this.padButton.hidden = !activePad();
+    this.rescueText.textContent = reason;
+  });
+  private readonly lesson = new Lesson();
   private readonly air = h("div", { class: "air" });
   private readonly setAir = textOf(this.air);
   private readonly showAir = shownIf(this.air);
+  readonly tags = new NameTags();
   readonly toasts = h("div", { class: "toasts", attrs: { role: "status" } });
 
   constructor(onPause: () => void) {
-    const pause = h("button", { class: "pause-button", attrs: { type: "button", "aria-label": "Pause", tabindex: "-1" } }, svg("0 0 12 12", '<path d="M1.5 0h3v12h-3zM7.5 0h3v12h-3z"/>'));
+    const pause = h("button", { class: "pause-button", attrs: { type: "button", "aria-label": "Pause", tabindex: "-1" } }, svg("0 0 12 12", '<path d="M1.5 0h3v12h-3zM7.5 0h3v12h-3z"/>'), h("span", { text: "Esc" }));
     pause.addEventListener("click", onPause);
     this.setCountdown = cached((left) => {
       this.countdown.textContent = left === null ? "" : left === 0 ? "Go" : String(left);
@@ -43,13 +58,14 @@ export class Hud {
     this.el = h(
       "div", { class: "hud" },
       h("div", { class: "corner top-left" }, this.race.place, this.getaway.haul, this.standings.el),
-      h("div", { class: "corner top-middle" }, this.getaway.objective, this.wrongWay, this.upsideDown, this.toasts),
+      h("div", { class: "corner top-middle" }, this.getaway.objective, this.lastCall.el, this.wrongWay, this.rescue, this.lesson.el, this.toasts),
       h("div", { class: "corner top-right" }, pause, this.race.times, this.getaway.heat),
       h("div", { class: "corner bottom-left" }, this.map.el, this.damage.el),
       h("div", { class: "corner bottom-middle" }, this.air, this.drift.el),
       h("div", { class: "corner bottom-right" }, this.dash.el),
       this.countdown,
     );
+    this.el.prepend(this.tags.el);
   }
 
   start(config: SessionConfig, level: Level): void {
@@ -61,7 +77,10 @@ export class Hud {
   /** Forgets the last run, so the next one doesn't start by animating away from it. */
   reset(): void {
     this.standings.clear();
+    this.race.reset();
+    this.tags.update([]);
     this.drift.clear();
+    this.lesson.reset();
     this.setCountdown(null);
     this.toasts.replaceChildren();
   }
@@ -72,13 +91,16 @@ export class Hud {
     this.damage.update(state.damage);
     this.drift.update(state.driftAngle, state.driftCombo, state.driftTotal);
     this.setCountdown(state.countdown);
-    this.showWrongWay(state.wrongWay && !state.upsideDown);
-    this.showUpsideDown(state.upsideDown);
+    const stuck = state.upsideDown || state.astray;
+    this.showWrongWay(state.wrongWay && !stuck);
+    this.lesson.update(state, stuck || state.wrongWay);
+    this.showRescue(state.upsideDown ? "Put it back on its wheels" : state.astray ? "Back to the road" : null);
     this.showAir(state.airTime >= MIN_AIR);
     if (state.airTime >= MIN_AIR) this.setAir(`Air ${state.airTime.toFixed(1)} s`);
     this.race.update(state.race);
     this.standings.update(state.race?.standings ?? []);
     this.getaway.update(state.getaway);
+    this.lastCall.update(state.race);
   }
 }
 
@@ -122,6 +144,9 @@ function racePanels() {
   return {
     place,
     times,
+    reset(): void {
+      held = 0;
+    },
     update(race: HudState["race"]): void {
       showPlace(race !== null);
       showTimes(race !== null);
@@ -144,6 +169,28 @@ function racePanels() {
   };
 }
 
+/** Somebody is home in a race between people, and the rest have a minute to get there. */
+function lastCallPanel() {
+  const clock = h("b", { class: "clock" });
+  const home = h("span", { class: "task" });
+  const el = h("div", { class: "objective last-call" }, h("div", { class: "objective-row" }, clock, h("div", { class: "objective-text" }, home, h("span", { text: "Get to the finish" }))));
+  const show = shownIf(el);
+  const setClock = textOf(clock);
+  const setHurry = classIf(clock, "hurry");
+  const setHome = textOf(home);
+  return {
+    el,
+    update(race: HudState["race"]): void {
+      const left = race?.lastCall ?? null;
+      show(left !== null);
+      if (left === null) return;
+      setClock(formatClock(left));
+      setHurry(left <= HURRY);
+      setHome(`${race?.standings.find((s) => s.finished)?.name ?? "Somebody"} is home`);
+    },
+  };
+}
+
 function getawayPanels() {
   const cash = h("b");
   const drops = h("span");
@@ -155,7 +202,7 @@ function getawayPanels() {
   const task = h("span", { class: "task" });
   const distance = h("span", { class: "distance" });
   const fill = h("i");
-  const busted = h("div", { class: "busted" }, h("span", { text: "Busted" }), h("div", { class: "busted-bar" }, fill));
+  const busted = h("div", { class: "busted" }, h("span", { text: "Keep moving" }), h("div", { class: "busted-bar" }, fill));
   const objective = h("div", { class: "objective" }, h("div", { class: "objective-row" }, clock, h("div", { class: "objective-text" }, task, distance)), busted);
 
   const showAll = [haul, heat, objective].map(shownIf);
@@ -195,7 +242,8 @@ function getawayPanels() {
       setClock(formatClock(getaway.timeLeft));
       setHurry(getaway.timeLeft <= HURRY);
       setTask(getaway.carrying);
-      setDistance(formatDistance(getaway.distance));
+      const { distance: left, behind } = getaway;
+      setDistance(behind ? `${formatDistance(left)} behind you` : left < CIRCLE_IN_SIGHT ? "Stop in the circle" : formatDistance(left));
       showBusted(getaway.busted > 0.01);
       setBusted(`scaleX(${getaway.busted.toFixed(2)})`);
     },

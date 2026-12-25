@@ -49,7 +49,7 @@ export function soloDrives(
     for (const part of car.shell) part.setCollisionGroups(LONERS);
     // The simulation settles once while it is built, which has just thrown the overlapping cars apart.
     car.place(track.pose(-30).position, track.pose(-30).heading);
-    const field = new Field({ cars: [car], conditions: sim.conditions, recover: (c, pose) => sim.recover(c, pose) }, track, session, [driver]);
+    const field = new Field({ cars: [car], conditions: sim.conditions, props: sim.props, recover: (c, pose) => sim.recover(c, pose) }, track, session, [driver]);
     const [progress] = field.progress;
     if (!progress) throw new Error("No car to follow");
     return { car, field, progress, laps: new Array<number>(), knockedAt: new Map<number, number>(), knocks: 0, widestSlide: 0, sideways: 0, steps: 0, crossed: -1 };

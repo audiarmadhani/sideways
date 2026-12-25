@@ -61,7 +61,7 @@ export interface Skill {
   /** Share of the grip used in corners and on the brakes. */
   readonly corner: number;
   readonly brake: number;
-  /** Most throttle they use on the straights. Slides get what they need, or there would be none. */
+  /** Most they push on the straights, as a share of what the car has at low speed. Slides get what they need, or there would be none. */
   readonly throttle: number;
   /** Wheelspin allowed before easing off, 1 being the peak of the tyre. */
   readonly slip: number;
@@ -71,15 +71,17 @@ export interface Skill {
   readonly mistakes: number;
   /** Added to the driver's own reaction to the lights, seconds. */
   readonly doze: number;
-  /** How far the pace bends to keep the player company, as a share. */
+  /** Share of the pace given up to wait for a player who is behind. */
+  readonly patience: number;
+  /** How much harder they try to catch a player who is ahead, as a share. */
   readonly leash: number;
   /** Will they lean on the player when fighting for a corner. */
   readonly leans: boolean;
 }
 
 export const SKILL: Readonly<Record<Difficulty, Skill>> = {
-  easy: { corner: 0.7, brake: 0.38, throttle: 0.36, slip: 2.7, slide: 24, mistakes: 0.1, doze: 0.35, leash: 0.12, leans: false },
-  medium: { corner: 0.81, brake: 0.55, throttle: 0.52, slip: 2.7, slide: 24, mistakes: 0.07, doze: 0.2, leash: 0.07, leans: false },
-  hard: { corner: 0.87, brake: 0.74, throttle: 0.82, slip: 2.7, slide: 25, mistakes: 0.05, doze: 0.08, leash: 0, leans: true },
-  expert: { corner: 1, brake: 0.95, throttle: 1, slip: 2.6, slide: 22, mistakes: 0.025, doze: 0, leash: 0, leans: true },
+  easy: { corner: 0.7, brake: 0.38, throttle: 0.36, slip: 2.7, slide: 24, mistakes: 0.1, doze: 0.35, patience: 0.25, leash: 0.12, leans: false },
+  medium: { corner: 0.81, brake: 0.55, throttle: 0.52, slip: 2.7, slide: 24, mistakes: 0.07, doze: 0.2, patience: 0.18, leash: 0.07, leans: false },
+  hard: { corner: 0.87, brake: 0.74, throttle: 0.82, slip: 2.7, slide: 25, mistakes: 0.05, doze: 0.08, patience: 0, leash: 0, leans: true },
+  expert: { corner: 1, brake: 0.95, throttle: 1, slip: 2.6, slide: 22, mistakes: 0.025, doze: 0, patience: 0, leash: 0, leans: true },
 };

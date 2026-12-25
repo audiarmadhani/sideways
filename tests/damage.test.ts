@@ -87,6 +87,19 @@ describe("how much it hurts", () => {
     sim.dispose();
   });
 
+  test("a car wedged between two things pays for its loss of speed once", () => {
+    const cost = (...strengths: number[]) => {
+      const { sim, damage, state } = setup();
+      sim.impacts = strengths.map((strength) => ({ car: sim.player, against: "world", other: null, thing: null, strength, change: 20, point: new Vector3(0, 0.5, 38), push: new Vector3(0, 0, 1) }));
+      damage.afterStep(STEP);
+      sim.dispose();
+      return state.total;
+    };
+    expect(cost(20)).toBeGreaterThan(0.1);
+    expect(cost(20, 20)).toBeCloseTo(cost(20));
+    expect(cost(10, 10)).toBeCloseTo(cost(20));
+  });
+
   test("a minute of leaning on a real track wall costs next to nothing", () => {
     const level = trackLevel(trackDef("docks"));
     const track = level.track!;
@@ -147,6 +160,15 @@ describe("how much it hurts", () => {
     expect(sim.player.health.power).toBe(1);
     sim.dispose();
   });
+});
+
+test("only a real drop in damage makes a car as new, not news that is rounded", () => {
+  const { sim, damage, crash, state } = setup();
+  crash(0, 80 * KMH);
+  const news = { ...state, zones: { ...state.zones }, lost: new Set(state.lost) };
+  expect(damage.impose(sim.player, { ...news, total: state.total - 0.004 }).renewed).toBe(false);
+  expect(damage.impose(sim.player, { ...news, total: 0.05, lost: new Set() }).renewed).toBe(true);
+  sim.dispose();
 });
 
 test("one crash is one loud report, not one per physics step", () => {

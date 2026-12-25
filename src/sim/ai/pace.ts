@@ -50,10 +50,12 @@ export function speedProfile(track: Track, line: RacingLine, tuning: Tuning, tyr
     const [a = 1, b = a, c = b] = under.sort((x, y) => x - y);
     return (a + b + c) / 3;
   });
-  const crest = Float64Array.from(samples, (s, i) => {
-    const before = track.at(i - 2).position.y;
-    const after = track.at(i + 2).position.y;
-    return (before - 2 * s.position.y + after) / (2 * track.spacing) ** 2;
+  // The line itself rises and falls more sharply than the centre: it cuts across the banking, and corners are shorter on the inside.
+  const height = Float64Array.from(samples, (s, i) => track.point(s, line.lateral[i]!).y);
+  const crest = Float64Array.from(samples, (_, i) => {
+    const before = line.step[wrap(i - 2)]! + line.step[wrap(i - 1)]!;
+    const after = line.step[i]! + line.step[wrap(i + 1)]!;
+    return (2 * ((height[wrap(i + 2)]! - height[i]!) / after - (height[i]! - height[wrap(i - 2)]!) / before)) / (before + after);
   });
   const grip = ground.map((_, i) => Math.min(ground[wrap(i - 1)]!, ground[i]!, ground[wrap(i + 1)]!));
   const cornering = new Float64Array(n);

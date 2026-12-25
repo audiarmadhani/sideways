@@ -1,0 +1,17 @@
+// The race server for online races. It has no address of its own: the website passes requests on to it.
+{
+  "name": "sideways-rooms",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "DIRECTORY", "class_name": "Directory" }
+    ]
+  },
+  // The free plan only has the kind of storage that `new_sqlite_classes` asks for.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Directory"] }],
+  "ratelimits": [{ "name": "NEW_ROOMS", "namespace_id": "4101", "simple": { "limit": 12, "period": 60 } }]
+}

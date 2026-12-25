@@ -1,5 +1,6 @@
 import { DIFFICULTIES, type Difficulty, type Mode, MODES, type Records, type SessionConfig } from "../game/contracts";
 import { CAR_GROUPS, carSpec } from "../sim/carSpecs";
+import { CHALLENGES } from "../sim/getaway/rules";
 import { TIMES, type TimeOfDay, type Weather, WEATHERS } from "../sim/surfaces";
 import { carFigure, carStats, DRY_ROAD, type DriveType, driveType, roadOf, STAT_NAMES, type StatName, tyreAdvice } from "./carStats";
 import { CAR_GROUP_NAMES, CARS, TRACK_CARDS, TRACK_GROUP_NAMES, TRACK_GROUPS } from "./catalogue";
@@ -17,13 +18,13 @@ import { wordmark } from "./wordmark";
 export const MODE_NAMES: Readonly<Record<Mode, string>> = { race: "Race", trial: "Time trial", getaway: "Getaway", practice: "Practice" };
 const MODE_TEXT: Readonly<Record<Mode, { readonly line: string; readonly start: string }>> = {
   race: { line: "First one home. Contact is expected.", start: "Start race" },
-  trial: { line: "You, the clock and your own ghost.", start: "Start lap" },
+  trial: { line: "Lap after lap against the clock and your own ghost.", start: "Start lap" },
   getaway: { line: "Collect the crew, lose the police, get paid.", start: "Start engine" },
   practice: { line: "No rules, no rivals, no witnesses.", start: "Start driving" },
 };
-const WEATHER_NAMES: Readonly<Record<Weather, string>> = { clear: "Clear", rain: "Rain", snow: "Snow", fog: "Fog" };
-const TIME_NAMES: Readonly<Record<TimeOfDay, string>> = { day: "Day", sunset: "Sunset", night: "Night" };
-const DIFFICULTY_NAMES: Readonly<Record<Difficulty, string>> = { easy: "Easy", medium: "Medium", hard: "Hard", expert: "Expert" };
+export const WEATHER_NAMES: Readonly<Record<Weather, string>> = { clear: "Clear", rain: "Rain", snow: "Snow", fog: "Fog" };
+export const TIME_NAMES: Readonly<Record<TimeOfDay, string>> = { day: "Day", sunset: "Sunset", night: "Night" };
+export const DIFFICULTY_NAMES: Readonly<Record<Difficulty, string>> = { easy: "Easy", medium: "Medium", hard: "Hard", expert: "Expert" };
 const STAT_LABELS: Readonly<Record<StatName, string>> = { speed: "Speed", acceleration: "Acceleration", grip: "Grip", slide: "Slide", weight: "Weight" };
 
 const DRIVE_NAMES: Readonly<Record<DriveType, string>> = { front: "Front-wheel drive", rear: "Rear-wheel drive", all: "All-wheel drive" };
@@ -35,6 +36,7 @@ export interface MenuHandlers {
   onStart(config: SessionConfig): void;
   onSettings(from: Stop): void;
   onControls(from: Stop): void;
+  onOnline(): void;
   onGarage(from: Stop, host: GarageHost): void;
 }
 
@@ -88,6 +90,7 @@ export function createMenu(initial: SessionConfig, records: Records, handlers: M
   start.el.removeAttribute("aria-label");
   const settings = action("Settings", "side-button", () => handlers.onSettings(settings));
   const controls = action("Controls", "side-button", () => handlers.onControls(controls));
+  const online = action("Race online", "online-button", handlers.onOnline, h("span", { text: "Race online" }), h("small", { text: "With friends or strangers" }), arrow("right"));
   const openGarage = () =>
     handlers.onGarage(garage, { config: () => config, change, stepCar: (by) => car.step(by) });
   const garage = action("Garage", "side-button", openGarage);
@@ -117,7 +120,7 @@ export function createMenu(initial: SessionConfig, records: Records, handlers: M
   function refresh(): void {
     const { mode: m } = config;
     mode.set(m);
-    setModeLine(MODE_TEXT[m].line);
+    setModeLine(m === "getaway" ? `${MODE_TEXT[m].line}${payText(config.difficulty)}` : MODE_TEXT[m].line);
     setStartLabel(MODE_TEXT[m].start);
     const card = TRACK_CARDS.find((t) => t.id === config.track) ?? TRACK_CARDS[0];
     track.offer("testpad", m === "practice");
@@ -168,6 +171,7 @@ export function createMenu(initial: SessionConfig, records: Records, handlers: M
       h("div", { class: "block" }, trackGroup.el, track.el, trackLine),
       h("div", { class: "options" }, weather.el, time.el, laps.el, rivals.el, difficulty.el, damage.el),
       h("div", { class: "go" }, start.el, h("div", { class: "go-side" }, settings.el, controls.el)),
+      online.el,
     ),
     h(
       "section", { class: "car-plate", attrs: { "aria-label": "Car" } },
@@ -180,12 +184,18 @@ export function createMenu(initial: SessionConfig, records: Records, handlers: M
   return {
     el,
     screen: {
-      stops: [mode, trackGroup, track, weather, time, laps, rivals, difficulty, damage, start, settings, controls, carGroup, car, garage],
+      stops: [mode, trackGroup, track, weather, time, laps, rivals, difficulty, damage, start, settings, controls, online, carGroup, car, garage],
       first: start,
       shoulder: (step) => car.step(step),
       garage: openGarage,
     },
   };
+}
+
+/** Says what a level does to the money, unless it is the usual amount. */
+function payText(difficulty: Difficulty): string {
+  const { pay } = CHALLENGES[difficulty];
+  return pay === 1 ? "" : ` ${DIFFICULTY_NAMES[difficulty]} pays ${pay * 100}%.`;
 }
 
 function recordText(mode: Mode, track: SessionConfig["track"], records: Records): string {

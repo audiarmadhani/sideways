@@ -105,6 +105,8 @@ export class Session {
       case "countdown":
         return mixer.playUi(event.left > 0 ? "beep" : "go", 0.6);
       case "lap":
+        // The finish has a fanfare of its own, and the two clash.
+        if (event.last) return;
         mixer.playUi(event.best ? "bestLap" : "lap", 0.5);
         return this.ambience.cheer(event.best ? 1 : 0.6);
       case "finish":
@@ -130,6 +132,7 @@ export class Session {
       case "heat":
         return mixer.playUi("heat", 0.45);
       case "busted":
+      case "timeUp":
         return mixer.playUi("busted", 0.55);
       default: {
         const unknown: never = event;

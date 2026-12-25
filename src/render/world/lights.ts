@@ -2,6 +2,8 @@ import { DirectionalLight, Object3D, Quaternion, SpotLight, Vector3 } from "thre
 import type { ViewFrame } from "../../game/contracts";
 import { CAR } from "../../sim/car";
 import { type Conditions } from "../../sim/surfaces";
+import { HAZE_LAYER } from "./haze";
+import { poolGainAt } from "./lampPools";
 import { headlightsOn, type Look } from "./look";
 
 /** Half the width of the square that gets shadows, metres. */
@@ -12,6 +14,8 @@ const SUN_DISTANCE = 130;
 const SHADOW_LEAD = -10;
 /** How fast the beam weakens with distance. Real light would leave a car just ahead blown out and the road dark. */
 const BEAM_FADE = 0.3;
+/** Where the beam lands, metres ahead. */
+const BEAM_LANDS = [5, 9, 13] as const;
 const FORWARD = new Vector3(0, 0, -1);
 
 /** The sun or moon with its shadows, and the beam of the player's headlights. */
@@ -25,7 +29,9 @@ export class Lights {
   private readonly forward = new Vector3();
   private readonly rotation = new Quaternion();
 
-  constructor(private readonly look: Look, conditions: Conditions) {
+  private readonly spot = new Vector3();
+
+  constructor(private readonly look: Look, private readonly conditions: Conditions) {
     this.sun = new DirectionalLight(look.sunColour, look.sunIntensity);
     this.sun.castShadow = true;
     const { shadow } = this.sun;
@@ -42,6 +48,8 @@ export class Lights {
 
     this.beam = headlightsOn(conditions) ? new SpotLight("#ffe7bd", beamPower(conditions), 75, 0.44, 1, BEAM_FADE) : null;
     this.objects = [this.sun, this.sun.target, ...(this.beam ? [this.beam, this.beam.target] : [])];
+    // Smoke doesn't use them, but if they went out while it is drawn, three would look up the program of every lit material again, twice a frame.
+    for (const object of this.objects) object.layers.enable(HAZE_LAYER);
   }
 
   update({ focus, cars }: ViewFrame): void {
@@ -65,6 +73,9 @@ export class Lights {
     this.beam.position.y += 1;
     this.beam.target.position.copy(focus).addScaledVector(this.forward, 22);
     this.beam.target.position.y -= 0.7;
+    // The pools of lamplight multiply whatever is lit already. Without this the two together burn the road to white.
+    const gain = BEAM_LANDS.reduce((sum, ahead) => sum + poolGainAt(this.spot.copy(focus).addScaledVector(this.forward, ahead)), 0) / BEAM_LANDS.length;
+    this.beam.intensity = beamPower(this.conditions) / gain;
   }
 
   dispose(): void {

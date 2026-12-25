@@ -85,7 +85,8 @@ export function composeGroups(site: Site, kit: Kit): Composition {
     site.claimItem(item);
   };
 
-  const build = (recipe: Recipe, sample: TrackSample, side: -1 | 1, near: number, share: number) => {
+  /** Says whether there was room for anything big enough to notice. */
+  const build = (recipe: Recipe, sample: TrackSample, side: -1 | 1, near: number, share: number): boolean => {
     // Tall things on the camera's side of the road stand further back, or they would cover it.
     const back = site.beside(sample, side, 0).toRoad.z < -0.2 ? near + 2.5 : near;
     const wide = SPREAD * (share < 1 ? 0.7 : 1);
@@ -131,12 +132,12 @@ export function composeGroups(site: Site, kit: Kit): Composition {
       site.claim(p.x, p.z, 1.6);
     }
     if (stood > 0) site.thicken(middle.x, middle.z, wide + 1);
+    return stood > 0;
   };
 
   site.corners.forEach(({ sample, outer }, i) => {
-    const recipe = recipes[i % recipes.length];
-    // Room for the people along the wall
-    if (recipe) build(recipe, sample, outer, 4.6, 1);
+    // Room for the people along the wall. Where the first choice doesn't fit, the next one may.
+    recipes.some((_, k) => build(recipes[(i + k) % recipes.length]!, sample, outer, 4.6, 1));
   });
   let side: -1 | 1 = 1;
   for (let s = GAP; s < track.length - GAP; s += GAP * mix(0.5, 0.9, random())) {

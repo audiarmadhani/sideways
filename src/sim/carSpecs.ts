@@ -34,8 +34,8 @@ export const CAR_SPECS = [
   },
   {
     id: "bruiser", name: "Bruiser", group: "originals", body: "muscle", colour: "#f2b01e", toughness: 1.25,
-    tuning: { power: 410, driveForce: 23000, mass: 1520, gripRear: 1.52, slideRear: 0.82, topSpeed: 60, springRate: 56000, bodyRoll: 0.55, brakeForce: 29000 },
-    blurb: "All engine. Fastest on a straight, busiest in a corner.",
+    tuning: { power: 410, driveForce: 23000, mass: 1520, gripRear: 1.52, slideRear: 0.84, topSpeed: 60, springRate: 56000, bodyRoll: 0.55, brakeForce: 29000 },
+    blurb: "All engine. Quick on a straight, busy in a corner.",
   },
   {
     id: "wasp", name: "Wasp", group: "originals", body: "roadster", colour: "#33c26b", toughness: 0.75,
@@ -59,7 +59,7 @@ export const CAR_SPECS = [
   },
   {
     id: "ronin", name: "Ronin", group: "japanese", body: "ronin", colour: "#4f466f", toughness: 1.25,
-    tuning: { power: 345, driveForce: 22500, mass: 1540, rearDrive: 0.7, gripFront: 2.05, gripRear: 1.74, driftLimit: 36, springRate: 60000, damping: 5200, antiRoll: 20000, bodyRoll: 0.35, topSpeed: 60, downforce: 1.6, brakeForce: 31000 },
+    tuning: { power: 345, driveForce: 22500, mass: 1540, rearDrive: 0.7, gripFront: 2.05, gripRear: 1.66, driftLimit: 36, springRate: 60000, damping: 5200, antiRoll: 20000, bodyRoll: 0.35, topSpeed: 60, downforce: 1.6, brakeForce: 31000 },
     blurb: "Four driven wheels and a lot of maths. Hard to upset.",
   },
   {
@@ -74,7 +74,7 @@ export const CAR_SPECS = [
   },
   {
     id: "hayate", name: "Hayate", group: "japanese", body: "hayate", colour: "#294b8c", toughness: 1.15,
-    tuning: { power: 285, driveForce: 20500, mass: 1270, rearDrive: 0.6, gripFront: 1.98, gripRear: 1.66, slideFront: 0.94, slideRear: 0.9, travel: 0.42, springRate: 46000, damping: 4600, airLevel: 3.2, topSpeed: 54, brakeForce: 26000 },
+    tuning: { power: 285, driveForce: 20500, mass: 1270, rearDrive: 0.6, gripFront: 1.98, gripRear: 1.57, slideFront: 0.94, slideRear: 0.9, travel: 0.42, springRate: 46000, damping: 4600, airLevel: 3.2, topSpeed: 54, brakeForce: 26000 },
     blurb: "Road car on paper. Would rather be on gravel.",
   },
   {
@@ -89,12 +89,12 @@ export const CAR_SPECS = [
   },
   {
     id: "elfer", name: "Elfer", group: "exotics", body: "elfer", colour: "#7f8c93", toughness: 1.05,
-    tuning: { power: 300, driveForce: 20500, mass: 1130, gripFront: 1.96, gripRear: 1.8, slideRear: 0.84, falloff: 0.95, comForward: -0.2, steerLow: 44, counterSteer: 0.8, yawDamping: 1.45, driftLimit: 47, driftCatch: 24, brakeBias: 0.56, topSpeed: 57, brakeForce: 26500 },
+    tuning: { power: 300, driveForce: 20500, mass: 1130, gripFront: 2.03, gripRear: 1.66, slideRear: 0.84, falloff: 0.95, comForward: -0.2, steerLow: 44, counterSteer: 0.8, yawDamping: 1.45, driftLimit: 47, driftCatch: 24, brakeBias: 0.56, topSpeed: 57, brakeForce: 26500 },
     blurb: "The engine is in the wrong place. Stay on the throttle and it never matters.",
   },
   {
     id: "nova", name: "Nova", group: "exotics", body: "nova", colour: "#ff7a1f", toughness: 0.85,
-    tuning: { power: 500, driveForce: 25500, mass: 1220, rearDrive: 0.7, gripFront: 2.1, gripRear: 1.98, slideRear: 0.9, falloff: 0.55, comHeight: -0.18, downforce: 3, steerRate: 320, yawDamping: 2.3, driftLimit: 32, driftCatch: 26, springRate: 60000, damping: 5200, antiRoll: 20000, bodyRoll: 0.25, topSpeed: 66, brakeForce: 30000 },
+    tuning: { power: 500, driveForce: 25500, mass: 1220, rearDrive: 0.7, gripFront: 2.1, gripRear: 1.88, slideRear: 0.9, falloff: 0.55, comHeight: -0.18, downforce: 3, steerRate: 320, yawDamping: 2.3, driftLimit: 32, driftCatch: 26, springRate: 60000, damping: 5200, antiRoll: 20000, bodyRoll: 0.25, topSpeed: 66, brakeForce: 30000 },
     blurb: "Fastest thing here, and it knows. Refuses to slide unless you insist.",
   },
   {
@@ -115,7 +115,7 @@ export const CAR_SPECS = [
   {
     id: "pip", name: "Pip", group: "rally", body: "pip", colour: "#a51f2b", toughness: 0.8,
     tuning: { power: 140, driveForce: 8400, mass: 660, rearDrive: 0, diffLock: 0.45, gripFront: 2.15, gripRear: 1.7, slideRear: 0.8, steerLow: 40, steerRate: 340, comForward: 0.2, yawDamping: 1.3, springRate: 32000, damping: 2700, antiRoll: 9000, handbrake: 12000, brakeForce: 14500, topSpeed: 47 },
-    blurb: "Pulled along by its front wheels. Lift off, or pull the lever, and the back joins in.",
+    blurb: "Pulled along by its front wheels. Pull the lever and the back joins in.",
   },
 ] as const satisfies readonly CarSpec[];
 

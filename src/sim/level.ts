@@ -203,10 +203,11 @@ function bridge(): Piece[] {
 
 function jump(): Piece[] {
   const kicker = (z: number) => 0.01 + 2.6 * Math.max(0, (62 - z) / 22) ** 1.6;
-  const landing = (z: number) => 0.01 + 2.4 * smooth((z + 34) / 34);
+  // Slopes up on this side too, or a slow car that falls short would drive into a wall.
+  const landing = (z: number) => 0.01 + 2.4 * Math.min(smooth((z + 34) / 34), (24 - z) / 12);
   return [
     { kind: "solid", solid: strip(JUMP.x, JUMP.width, 62, 40, 24, kicker), surface: "asphalt", paint: "ramp" },
-    { kind: "solid", solid: strip(JUMP.x, JUMP.width, 12, -34, 30, landing), surface: "asphalt", paint: "ramp" },
+    { kind: "solid", solid: strip(JUMP.x, JUMP.width, 24, -34, 58, landing), surface: "asphalt", paint: "ramp" },
   ];
 }
 

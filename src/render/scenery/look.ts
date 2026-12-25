@@ -23,9 +23,8 @@ export interface Look {
 
 const COAST: Look = {
   palm: palette("#5c8347", "#6f8c4a", "#4c7a55"),
-  broadleaf: palette("#3f7467", "#4a7d58", "#5d8049", "#35706c"),
-  // The accent here: teal conifers.
-  pine: palette("#2b7a75", "#36857d", "#2c6d64"),
+  broadleaf: palette("#4f7350", "#567a4f", "#647f4a", "#47694d"),
+  pine: palette("#4a6b4c", "#57734a", "#43634a"),
   grass: palette("#5f7d48", "#6d874e", "#7e9157", "#979a62"),
   flowers: palette("#d6d1b8", "#c9b55c", "#a89ab4"),
   shrub: palette("#4d6735", "#5b713b", "#456348"),

@@ -29,6 +29,7 @@ export function createAudio(makeContext: () => BaseAudioContext = () => new Audi
   const end = () => {
     waiting = null;
     mixer?.silence();
+    mixer?.dropShots();
     session?.dispose();
     session = null;
   };
@@ -36,8 +37,7 @@ export function createAudio(makeContext: () => BaseAudioContext = () => new Audi
   return {
     unlock() {
       if (!mixer) {
-        mixer = new Mixer(makeContext());
-        mixer.setVolume(volume);
+        mixer = new Mixer(makeContext(), volume);
         prepareAll(mixer.context.sampleRate);
         begin(mixer);
       }

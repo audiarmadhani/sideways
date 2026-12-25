@@ -1,9 +1,9 @@
 import type { Results, SessionConfig, Settings } from "../game/contracts";
 import { trackName } from "./catalogue";
 import { QUALITIES } from "./config";
-import { h } from "./dom";
-import { formatCash, formatNumber, formatTime, ordinalSuffix } from "./format";
-import { MODE_NAMES } from "./menu";
+import { h, textOf } from "./dom";
+import { formatCash, formatClock, formatNumber, formatTime, ordinalSuffix } from "./format";
+import { DIFFICULTY_NAMES, MODE_NAMES } from "./menu";
 import type { Stop } from "./nav";
 import { type Page, slab } from "./page";
 import { action, cycler, type Option } from "./widgets";
@@ -17,18 +17,18 @@ export interface PauseHandlers {
   onControls(from: Stop): void;
 }
 
-export function createPause(config: SessionConfig, handlers: PauseHandlers): Page {
+export function createPause(config: SessionConfig, handlers: PauseHandlers, online: boolean): Page {
   const resume = action("Resume", "item", handlers.onResume);
   const restart = action("Restart", "item", handlers.onRestart);
   const settings = action("Settings", "item", () => handlers.onSettings(settings));
   const controls = action("Controls", "item", () => handlers.onControls(controls));
-  const quit = action("Quit to menu", "item", handlers.onQuit);
-  const stops = [resume, restart, settings, controls, quit];
+  const quit = action(online ? "Leave race" : "Quit to menu", "item", handlers.onQuit);
+  const stops = online ? [resume, settings, controls, quit] : [resume, restart, settings, controls, quit];
   const el = h(
     "div", { class: "page" },
     slab(
       "side-slab", wordmark(),
-      h("div", {}, h("h2", { class: "headline", text: "Paused" }), h("p", { class: "lead", text: whatAndWhere(config) })),
+      h("div", {}, h("h2", { class: "headline", text: online ? "Still racing" : "Paused" }), h("p", { class: "lead", text: online ? "Nobody else stops. Your car is rolling on without you." : whatAndWhere(config) })),
       h("div", { class: "items" }, ...stops.map((s) => s.el)),
     ),
   );
@@ -69,11 +69,12 @@ const CONTROL_ROWS: readonly { readonly what: string; readonly keys: readonly st
   { what: "Brake, reverse", keys: ["S", "↓"], pad: "Left trigger" },
   { what: "Steer", keys: ["A", "D", "←", "→"], pad: "Left stick" },
   { what: "Handbrake", keys: ["Space"], pad: "A or RB" },
-  { what: "Back on the road", keys: ["R"], pad: "Y" },
-  { what: "Camera", keys: ["C"], pad: "Back" },
+  { what: "Back to the road", keys: ["R"], pad: "Y" },
+  { what: "Camera", keys: ["C"], pad: "Select" },
   { what: "Pause", keys: ["Esc", "P"], pad: "Start" },
-  { what: "Restart", keys: ["Enter"], pad: "Pause menu" },
+  { what: "Restart (trial, practice)", keys: ["Enter"], pad: "Pause menu" },
   { what: "Tuning panel", keys: ["T"], pad: "" },
+  { what: "Physics outlines", keys: ["F"], pad: "" },
   { what: "Menu: change car", keys: ["Q", "E"], pad: "LB, RB" },
   { what: "Menu: garage", keys: ["G"], pad: "X" },
 ];
@@ -100,19 +101,34 @@ export function createControls(onBack: () => void): Page {
   return { el, screen: { stops: [back], first: back, back: onBack } };
 }
 
-export function createResults(results: Results, config: SessionConfig, onAgain: () => void, onMenu: () => void): Page {
-  const again = action("Go again", "item", onAgain);
-  const menu = action("Back to menu", "item", onMenu);
-  const content = results.kind === "race" ? raceResults(results) : getawayResults(results);
+export interface ResultsPage extends Page {
+  update(results: Results): void;
+}
+
+/** Without a way to go again, it is a race between people and leads back to their room. */
+export function createResults(results: Results, config: SessionConfig, onAgain: (() => void) | null, onMenu: () => void): ResultsPage {
+  const menu = action(onAgain ? "Back to menu" : "Back to the room", "item", onMenu);
+  const again = onAgain && action("Go again", "item", onAgain);
+  const stops = again ? [again, menu] : [menu];
+  const content = h("div", { class: "result-body" });
+  const waiting = h("p", { class: "lead" });
+  waiting.hidden = onAgain !== null;
+  const setWaiting = textOf(waiting);
+  const update = (next: Results) => {
+    content.replaceChildren(...(next.kind === "race" ? raceResults(next) : getawayResults(next)));
+    if (next.kind !== "race") return;
+    setWaiting(next.over ? "The race is over." : next.lastCall === null ? "Waiting for the others." : `Whoever is still driving has ${formatClock(next.lastCall)} left.`);
+  };
+  update(results);
   const el = h(
     "div", { class: "page" },
     slab(
-      "wide-slab results", wordmark(), ...content,
-      h("p", { class: "lead", text: `${whatAndWhere(config)}. ${formatNumber(results.driftTotal)} drift points.` }),
-      h("div", { class: "items across" }, again.el, menu.el),
+      "wide-slab results", wordmark(), content, waiting,
+      h("p", { class: "lead", text: `${whatAndWhere(config)}. ${formatNumber(results.driftTotal)} drift points.${results.kind === "race" && results.newBest ? " Your best lap here yet." : ""}` }),
+      h("div", { class: "items across" }, ...stops.map((s) => s.el)),
     ),
   );
-  return { el, screen: { stops: [again, menu], first: again, back: onMenu } };
+  return { el, update, screen: { stops, first: again ?? menu, unasked: true, back: onMenu } };
 }
 
 type RaceResults = Extract<Results, { kind: "race" }>;
@@ -126,12 +142,12 @@ function raceResults({ position, rows }: RaceResults): Node[] {
       "tr", { class: row.player ? "you" : "" },
       h("td", { class: "rank", text: String(i + 1) }),
       h("th", { attrs: { scope: "row" } }, h("i", { class: "chip", attrs: { style: `background:${row.colour}` } }), row.name),
-      h("td", { class: "time", text: `${row.estimated ? "~" : ""}${formatTime(row.total)}` }),
+      h("td", { class: "time", text: row.out ? "Out" : `${row.estimated ? "~" : ""}${formatTime(row.total)}` }),
       h("td", { class: row.best !== null && row.best === fastest ? "time fastest" : "time", text: formatTime(row.best) }),
     ),
   );
   return [
-    h("div", { class: "verdict" }, h("div", { class: "big-place" }, h("b", { text: String(position) }), h("sup", { text: ordinalSuffix(position) })), h("h2", { class: "headline", text: placeLine(position, rows.length) })),
+    h("div", { class: "verdict" }, h("div", { class: "big-place" }, h("b", { text: String(position) }), h("sup", { text: ordinalSuffix(position) })), h("h2", { class: "headline", text: rows.some((r) => r.player && r.out) ? "Did not finish" : placeLine(position, rows.length) })),
     h(
       "table", { class: "classification" },
       h("thead", {}, h("tr", {}, ...["", "Driver", "Total", "Best lap"].map((text) => h("th", { text, attrs: { scope: "col" } })))),
@@ -150,7 +166,7 @@ function placeLine(position: number, field: number): string {
 }
 
 const ENDINGS: Readonly<Record<GetawayResults["reason"], { readonly title: string; readonly line: string }>> = {
-  busted: { title: "Busted", line: "They were in more of a hurry." },
+  busted: { title: "Busted", line: "You stopped. They didn't." },
   wrecked: { title: "Wrecked", line: "The crew took a taxi." },
   time: { title: "Out of time", line: "The crew got bored and left." },
 };
@@ -167,6 +183,7 @@ function getawayResults({ reason, cash, deliveries, bestCash, newBest }: Getaway
   ];
 }
 
-function whatAndWhere({ mode, track }: SessionConfig): string {
-  return `${MODE_NAMES[mode]}, ${trackName(track)}`;
+function whatAndWhere({ mode, track, difficulty }: SessionConfig): string {
+  const level = mode === "getaway" ? ` on ${DIFFICULTY_NAMES[difficulty].toLowerCase()}` : "";
+  return `${MODE_NAMES[mode]}${level}, ${trackName(track)}`;
 }

@@ -42,7 +42,7 @@ class BuiltCar implements CarView {
     this.model = carModel(spec.body, setup);
     this.paint = createCarMaterial(colour);
     this.bodywork = new Bodywork(this.model.body, this.paint.material, spec.toughness);
-    this.wheels = new Wheels(this.model.wheel, this.paint.material, restingWheel(setupTuning(spec, setup)));
+    this.wheels = new Wheels(this.model.wheel, this.paint.wheels, restingWheel(setupTuning(spec, setup)));
     this.ground = new GroundLight(this.model.design);
     this.overlay = createOutlineMaterial(colour);
     this.outline = new Mesh(this.model.shell, this.overlay.material);
@@ -135,6 +135,7 @@ class BuiltCar implements CarView {
     this.beacon?.geometry.dispose();
     this.overlay.material.dispose();
     this.paint.material.dispose();
+    this.paint.wheels.dispose();
   }
 
   private glow(slot: Slot, r: number, g: number, b: number, strength: number): void {

@@ -32,12 +32,13 @@ export function createPractice(sim: Simulation, config: SessionConfig): ModeLogi
       return {
         countdown: null,
         wrongWay: false,
+        astray: false,
         dots: [{ x, z, heading: sim.player.heading(), colour: config.colour, role: "player" }],
         race: null,
         getaway: null,
       };
     },
-    rescuePose: (car) => (track && progress ? rescueSpot(track, progress.goodDistance, car, sim.cars) : upright(car)),
+    rescuePose: (car) => (track && progress ? rescueSpot(track, progress.goodDistance, car, sim) : upright(car)),
     ghost: () => null,
     results: () => null,
     dispose() {},

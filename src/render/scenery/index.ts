@@ -46,6 +46,7 @@ export function createScenery(scene: Scene, level: Level, conditions: Conditions
   const dress = createDress(shared);
   const treeDress = createDress(shared, { supple: 0.075 });
   const coverDress = createDress(shared, { reach: COVER_REACH });
+  const leafDress = createDress(shared, { reach: COVER_REACH, flat: true });
   const atlas = signAtlas();
   const signDress = createDress(shared, { map: atlas, roughness: 0.6 });
 
@@ -64,13 +65,13 @@ export function createScenery(scene: Scene, level: Level, conditions: Conditions
 
   const planting = new Planting(site, groups, shared.uSnow.value > 0.5, { still: dress, supple: treeDress }, group);
   const cover = new Cover(site, coverDress, group);
-  const leafMats = site.theme === "autumn" ? new LeafMats(site, coverDress, COVER_REACH, group) : null;
+  const leafMats = site.theme === "autumn" ? new LeafMats(site, leafDress, COVER_REACH, group) : null;
   const headcount = trackside.people.reduce((sum, { people }) => sum + people.length, 0);
   const crowd = new Crowd(site, shared, conditions.weather === "rain", group, headcount);
   for (const party of trackside.people) crowd.add(party);
   const smoke = trackside.fires.length > 0 ? new Smoke(trackside.fires, shared, group) : null;
   const lookout = new Lookout(site);
-  const lamplight = lamps > 0 && trackside.lamps.length > 0 ? new Lamplight(site, trackside.lamps, lamps, group) : null;
+  const lamplight = lamps > 0 && trackside.lamps.length > 0 ? new Lamplight(site, trackside.lamps, lamps, shared.uSnow.value > 0.5, group) : null;
   const drifting = DRIFTING[site.theme];
   const airborne = drifting ? new Airborne(shared, site.look.airborne, drifting.count, drifting.size, group) : null;
 
@@ -111,7 +112,7 @@ export function createScenery(scene: Scene, level: Level, conditions: Conditions
       solid.geometry.dispose();
       signs.geometry.dispose();
       atlas.dispose();
-      for (const { surface, shadow } of [dress, treeDress, coverDress, signDress]) {
+      for (const { surface, shadow } of [dress, treeDress, coverDress, leafDress, signDress]) {
         surface.dispose();
         shadow.dispose();
       }

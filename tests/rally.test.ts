@@ -52,6 +52,15 @@ describe.each(RALLY_STAGES.map((def) => [def.id, trackLevel(def)] as const))("%s
     }
   });
 
+  test("rails bend away from the road before they end", () => {
+    for (const { points } of level.barriers) {
+      for (const end of [points[0]!, points.at(-1)!]) {
+        const { lateral, sample } = track.locate(end);
+        expect(Math.abs(lateral) - sample.halfWidth, `at ${sample.s.toFixed(0)} m`).toBeGreaterThan(3);
+      }
+    }
+  });
+
   test("a car can stand on the verge anywhere along the lap", () => {
     const places: { s: TrackSample; side: number }[] = [];
     for (let i = 0; i < samples.length; i += 40) {
@@ -149,6 +158,25 @@ test("the jumps throw a car in the air", () => {
     for (const [i, t] of longest.entries()) expect(t, `${def.id} ${def.ramps[i]!.at}`).toBeGreaterThan(0.15);
     sim.dispose();
   }
+});
+
+test("a jump taken flat out counts, however high it goes", () => {
+  const level = trackLevel(RALLY_STAGES[1]);
+  const track = level.track!;
+  const sim = new Simulation(level, [{ spec: carSpec("pocket"), pose: track.pose(72) }]);
+  for (let i = 0; i < 20; i++) sim.step([]);
+  sim.player.body.setLinvel(track.atDistance(72).forward.clone().multiplyScalar(46), true);
+  const progress = new Progress(sim.player, track);
+  let flown = 0;
+  for (let i = 0; i < 4 / STEP && (flown < 1 || sim.player.airTime > 0); i++) {
+    sim.step([FULL_GAS]);
+    progress.step(STEP);
+    flown = Math.max(flown, sim.player.airTime);
+  }
+  expect(flown).toBeGreaterThan(1);
+  expect(progress.offTrack).toBe(false);
+  expect(progress.distance).toBeCloseTo(track.locate(new Vector3().copy(sim.player.body.translation())).s, 0);
+  sim.dispose();
 });
 
 test("the ford is wet and shallow", () => {

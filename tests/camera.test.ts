@@ -227,6 +227,38 @@ test("switching cameras glides instead of jumping", () => {
   }
 });
 
+test("switching again halfway through a glide goes on from there", () => {
+  const rig = new CameraRig();
+  const at = new Vector3();
+  const forward = new Vector3(0, 0, -1);
+  rig.snap(at, forward);
+  rig.next();
+  for (let i = 0; i < 90; i++) {
+    if (i === 15) rig.next();
+    const last = rig.camera.position.clone();
+    rig.update(at, new Vector3(), forward, false, 1 / 60);
+    expect(rig.camera.position.distanceTo(last)).toBeLessThan(2.6);
+  }
+});
+
+test("the chase camera doesn't turn round when the reverse pedal is let go", () => {
+  const rig = new CameraRig();
+  rig.next();
+  rig.next();
+  const at = new Vector3();
+  const nose = new Vector3(0, 0, -1);
+  const back = new Vector3(0, 0, 10);
+  rig.snap(at, nose);
+  for (let i = 0; i < 180; i++) {
+    rig.update(at, back, nose, i < 60, 1 / 60);
+    expect(rig.camera.getWorldDirection(new Vector3()).z).toBeLessThan(-0.8);
+  }
+  // A car that spins while going forward is still watched from behind where it is going.
+  rig.snap(at, nose);
+  for (let i = 0; i < 180; i++) rig.update(at, back, nose, false, 1 / 60);
+  expect(rig.camera.getWorldDirection(new Vector3()).z).toBeGreaterThan(0.8);
+});
+
 test("the menu camera keeps the car right of the middle and in view all the way round", () => {
   const rig = new CameraRig();
   rig.camera.aspect = 16 / 9;
@@ -250,4 +282,19 @@ test("the finish shot keeps the car in the middle", () => {
     const p = onScreen(rig, car);
     expect(Math.hypot(p.x, p.y)).toBeLessThan(0.15);
   }
+});
+
+test("the finish shot goes on when the car is put back on the road", () => {
+  const rig = new CameraRig();
+  rig.camera.aspect = 16 / 9;
+  rig.camera.updateProjectionMatrix();
+  const forward = new Vector3(0, 0, -1);
+  const here = new Vector3(0, 0, 0);
+  const there = new Vector3(60, 8, -40);
+  rig.snap(here, forward);
+  for (let i = 0; i < 5 * 60; i++) rig.finish(here, true, 1 / 60);
+  const before = onScreen(rig, here);
+  rig.jump(there, forward);
+  rig.finish(there, true, 1 / 60);
+  expect(onScreen(rig, there).distanceTo(before)).toBeLessThan(0.02);
 });

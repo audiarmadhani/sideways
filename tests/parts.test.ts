@@ -76,6 +76,20 @@ test.each(PARTS.suspension.map((p) => p.id))("every car stands on four wheels wi
   stock.dispose();
 });
 
+test.each([["stock", "slick"], ["rally", "street"], ["rally", "slick"]] as const)("no car on %s springs and %s tyres rolls over on flat tarmac", (suspension, tyres) => {
+  for (const spec of CAR_SPECS) {
+    for (const pedal of [{}, { brake: 1 }, { handbrake: true }]) {
+      const sim = new Simulation(PAD, [{ spec, setup: { ...STOCK, suspension, tyres } }]);
+      sim.player.body.setLinvel({ x: 0, y: 0, z: -36 }, true);
+      for (let i = 0; i < 1.5 / STEP; i++) {
+        sim.step([{ ...IDLE, steer: 1, ...pedal }]);
+        expect(sim.player.isUpsideDown(), spec.id).toBe(false);
+      }
+      sim.dispose();
+    }
+  }
+});
+
 test("a fully built car can still hold a slide and come out of it", () => {
   for (const id of ["pocket", "bruiser", "wasp"] as const) {
     const sim = new Simulation(PAD, [{ spec: carSpec(id), setup: { ...FULL, drivetrain: "stock" } }]);

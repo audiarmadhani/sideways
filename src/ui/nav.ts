@@ -84,6 +84,8 @@ export interface Screen {
   readonly stops: readonly Stop[];
   /** Where the cursor starts. */
   readonly first: Stop;
+  /** Opens by itself, so a key pressed at that moment was not meant for it. */
+  readonly unasked?: boolean;
   back?(): void;
   /** Q and E, or the shoulder buttons. */
   shoulder?(step: -1 | 1): void;
@@ -103,10 +105,16 @@ const BUTTONS: readonly (readonly [number, Command])[] = [
   [0, "press"], [1, "back"], [2, "garage"], [4, "previous"], [5, "next"], [9, "start"],
   [12, "up"], [13, "down"], [14, "left"], [15, "right"],
 ];
+/** These still move the cursor while it is in a text box. */
+const LEAVE_TEXT: ReadonlySet<string> = new Set(["ArrowUp", "ArrowDown", "Escape"]);
 type Command = Direction | "press" | "back" | "previous" | "next" | "start" | "garage";
 const STICK = 0.55;
 const REPEAT_DELAY = 380;
 const REPEAT_EVERY = 110;
+/** How long a screen that opened by itself ignores everything, ms. */
+const SURPRISE = 500;
+/** Nobody has read a new screen this soon: a second press is the end of a double one, ms. */
+const DOUBLE_PRESS = 250;
 
 /** Moves the cursor around the open screen with the keyboard or a gamepad. The mouse needs no help. */
 export class Navigator {
@@ -115,6 +123,8 @@ export class Navigator {
   private armed = false;
   private repeatAt = 0;
   private frame = 0;
+  private deafUntil = 0;
+  private openedAt = 0;
 
   constructor(private readonly root: HTMLElement, private readonly locked: () => boolean, private readonly sound: (sound: UiSound) => void) {
     addEventListener("keydown", (e) => this.onKey(e), true);
@@ -124,8 +134,19 @@ export class Navigator {
     this.screen = screen;
     // Whatever button opened this screen has to be let go before it counts.
     this.armed = false;
-    focus.focus();
+    this.openedAt = performance.now();
+    this.deafUntil = screen.unasked ? this.openedAt + SURPRISE : 0;
+    this.land(focus);
     if (!this.frame) this.frame = requestAnimationFrame(this.poll);
+  }
+
+  /** Puts the cursor there, or on the first place that takes it when that button is off for now. */
+  private land(stop: Stop): void {
+    stop.focus();
+    if (!stop.el.contains(document.activeElement)) this.usable()[0]?.focus();
+  }
+  private usable(): Stop[] {
+    return this.screen?.stops.filter(({ el }) => el.offsetParent !== null && !el.matches(":disabled")) ?? [];
   }
 
   close(): void {
@@ -137,7 +158,7 @@ export class Navigator {
 
   private onKey(e: KeyboardEvent): void {
     // defaultPrevented: the driving controls already used this press, for example Esc to pause.
-    if (!this.screen || e.defaultPrevented || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!this.screen || e.defaultPrevented || (isTyping(e.target) && (e.isComposing || !LEAVE_TEXT.has(e.code))) || e.metaKey || e.ctrlKey || e.altKey) return;
     // Keys pressed inside the tuning panel belong to it.
     if (e.target instanceof Element && e.target !== document.body && !this.root.contains(e.target)) return;
     const command = KEYS.get(e.code);
@@ -175,13 +196,16 @@ export class Navigator {
 
   private run(command: Command, repeat: boolean): void {
     const { screen } = this;
-    if (!screen || this.locked()) return;
-    const stops = screen.stops.filter((s) => s.el.offsetParent !== null);
+    if (!screen || this.locked() || performance.now() < this.deafUntil) return;
+    const stops = this.usable();
     const at = stops.findIndex((s) => s.el.contains(document.activeElement));
     const stop = stops[at];
     switch (command) {
       case "press":
-        if (!repeat) stop?.press();
+        if (repeat || performance.now() <= this.openedAt + DOUBLE_PRESS) return;
+        if (stop) stop.press();
+        // A finger or the mouse took the cursor away. Show where it is before anything is pressed.
+        else this.land(screen.first);
         return;
       case "back":
         if (!repeat) this.leave(screen.back);
@@ -213,7 +237,7 @@ export class Navigator {
         throw new Error(`Unknown command ${String(unknown)}`);
       }
     }
-    if (!stop) return screen.first.focus();
+    if (!stop) return this.land(screen.first);
     const target = nextBox(stops.map((s) => s.el.getBoundingClientRect()), at, command);
     if (target === null) return;
     stops[target]?.focus();

@@ -7,6 +7,8 @@ import type { Impact } from "../sim/simulation";
 import type { Conditions } from "../sim/surfaces";
 import type { Pose } from "../sim/track/track";
 import type { TrackId } from "../sim/track/tracks";
+import type { OpenRoom, Phase } from "../net/protocol";
+import type { Look } from "../net/ticket";
 
 /* What the player picks ------------------------------------------------------------------------- */
 
@@ -96,12 +98,16 @@ export interface MapDot {
 }
 
 export interface Standing {
+  /** The car's place in the line-up. Names are no use for telling drivers apart: a person can be called like an AI driver. */
+  readonly id: number;
   readonly name: string;
   readonly colour: string;
   readonly player: boolean;
   /** Seconds behind the leader. Null before it is known. */
   readonly gap: number | null;
   readonly finished: boolean;
+  /** Left the race. */
+  readonly out: boolean;
 }
 
 export interface HudState {
@@ -119,6 +125,8 @@ export interface HudState {
   /** Whole seconds left before the start, 0 for "go", null once racing. */
   readonly countdown: number | null;
   readonly wrongWay: boolean;
+  /** So far off the road that driving on no longer counts. */
+  readonly astray: boolean;
   readonly upsideDown: boolean;
   /** Null when damage is off. */
   readonly damage: DamageState | null;
@@ -135,18 +143,22 @@ export interface HudState {
     readonly bestLap: number | null;
     /** Seconds ahead (negative) or behind (positive) the ghost right now. */
     readonly delta: number | null;
+    /** Racing other people: seconds until it ends for everyone, once somebody is home and we are not. */
+    readonly lastCall: number | null;
     readonly standings: readonly Standing[];
   } | null;
   readonly getaway: {
     readonly cash: number;
     readonly deliveries: number;
-    /** 1 to 5 stars. */
+    /** 1 to 5 stars, 0 while nobody is looking for the player. */
     readonly heat: number;
     /** 0 to 1. Arrested at 1. */
     readonly busted: number;
     readonly timeLeft: number;
     /** Metres to the current pickup or drop-off, along the road. */
     readonly distance: number;
+    /** It takes a U-turn to get there. */
+    readonly behind: boolean;
     readonly carrying: boolean;
     readonly police: number;
   } | null;
@@ -164,7 +176,15 @@ export type Results =
         /** Still driving when the player finished, so `total` is a guess. */
         readonly estimated: boolean;
         readonly best: number | null;
+        /** Never got home. */
+        readonly out: boolean;
       }[];
+      /** Seconds that people who are still driving have left, in a race between people. Null when there is no such wait. */
+      readonly lastCall: number | null;
+      /** Race between people: it has ended for everybody, and the results are final. */
+      readonly over: boolean;
+      /** The player's best lap here so far was in this race. */
+      readonly newBest: boolean;
       readonly driftTotal: number;
     }
   | {
@@ -182,7 +202,8 @@ export type Results =
 export type GameEvent =
   | { readonly kind: "impact"; readonly impact: Impact }
   | { readonly kind: "countdown"; readonly left: number }
-  | { readonly kind: "lap"; readonly time: number; readonly best: boolean }
+  /** `last`: the race is run, and "finish" comes with it. */
+  | { readonly kind: "lap"; readonly time: number; readonly best: boolean; readonly last: boolean }
   | { readonly kind: "finish"; readonly position: number }
   | { readonly kind: "partLost"; readonly car: Car; readonly part: CarPart }
   | { readonly kind: "wrecked"; readonly car: Car }
@@ -192,7 +213,8 @@ export type GameEvent =
   | { readonly kind: "pickup" }
   | { readonly kind: "delivery"; readonly cash: number }
   | { readonly kind: "heat"; readonly level: number }
-  | { readonly kind: "busted" };
+  | { readonly kind: "busted" }
+  | { readonly kind: "timeUp" };
 
 /* Game modes ------------------------------------------------------------------------------------- */
 
@@ -205,7 +227,7 @@ export interface ModeLogic {
   inputs(player: CarInput): readonly CarInput[];
   /** Advances the rules by one physics step and reports what happened. */
   afterStep(dt: number): readonly GameEvent[];
-  hud(): Pick<HudState, "countdown" | "wrongWay" | "dots" | "race" | "getaway">;
+  hud(): Pick<HudState, "countdown" | "wrongWay" | "astray" | "dots" | "race" | "getaway">;
   /** Where to put a car that is stuck, wrecked or in the sea. */
   rescuePose(car: Car): Pose;
   /** Ghost car to draw, if this mode has one. */
@@ -232,7 +254,53 @@ export interface Records {
   readonly bestCash: Readonly<Record<string, number>>;
 }
 
+/** Somebody's name over their car. */
+export interface NameTag {
+  readonly name: string;
+  readonly colour: string;
+  /** They are not looking at the game. */
+  readonly away: boolean;
+  /** 0 to 1 from the top left of the screen. */
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The page where a room is made or picked. */
+export interface OnlineHandlers {
+  onCreate(name: string): void;
+  onJoin(name: string, code: string): void;
+  onBack(): void;
+}
+export interface OnlineView {
+  setRooms(rooms: readonly OpenRoom[]): void;
+  /** Something went wrong, or null. */
+  setProblem(text: string | null): void;
+  setBusy(busy: boolean): void;
+}
+
+/** The room before and after a race. */
+export interface LobbyHandlers {
+  onSettings(settings: RoomSettings): void;
+  onLook(look: Look): void;
+  onStart(): void;
+  onRemove(id: number): void;
+  onLeave(): void;
+}
+export type RoomSettings = Omit<SessionConfig, "mode" | keyof Look> & { readonly open: boolean };
+export interface LobbyView {
+  update(room: LobbyState): void;
+}
+export interface LobbyState {
+  readonly code: string;
+  readonly link: string;
+  readonly host: boolean;
+  readonly phase: Phase;
+  readonly settings: RoomSettings;
+  readonly players: readonly { readonly id: number; readonly name: string; readonly look: Look; readonly me: boolean; readonly host: boolean; readonly racing: boolean; readonly away: boolean }[];
+}
+
 export interface UiHandlers {
+  onOnline(): void;
   onStart(config: SessionConfig): void;
   /** A choice changed in the menu, so the 3D scene behind it can follow. */
   onPreview(config: SessionConfig): void;
@@ -250,12 +318,19 @@ export interface Ui {
   showMenu(initial: SessionConfig, settings: Settings, records: Records): void;
   /** Hides the menus and shows the dashboard. */
   showDriving(config: SessionConfig, level: Level): void;
-  showPause(): void;
-  showResults(results: Results, config: SessionConfig): void;
+  /** With `online` the race goes on behind it. */
+  showPause(online: boolean): void;
+  /** With `onRoom` the only way on is back to the room. */
+  showResults(results: Results, config: SessionConfig, onRoom?: () => void): void;
+  /** Others have come home while the results were up. */
+  updateResults(results: Results): void;
+  showOnline(start: { readonly name: string; readonly code: string; readonly problem: string | null }, handlers: OnlineHandlers): OnlineView;
+  showLobby(look: Look, room: LobbyState, handlers: LobbyHandlers): LobbyView;
+  updateTags(tags: readonly NameTag[]): void;
   updateHud(state: HudState): void;
   /** A short message over the action, such as "BEST LAP". */
   toast(text: string, tone: "good" | "bad" | "plain"): void;
-  setLoading(visible: boolean): void;
+  setLoading(visible: boolean, text?: string): void;
 }
 
 /* Sound ------------------------------------------------------------------------------------------- */

@@ -45,6 +45,10 @@ function lighter(t: Tuning, share: number): Partial<Tuning> {
   return { mass, brakeForce: Math.min(t.brakeForce, brakingLimit({ ...t, mass }).force * 0.93) };
 }
 
+/** The most a car may lean when it is raised, and on slicks. Any more and the tall ones trip over their own tyres. */
+const RAISED_LEAN = 0.4;
+const SLICK_LEAN = 0.45;
+
 /** Downforce for a car of average weight: less for a small car with its smaller wing. `cost` is top speed, m/s. */
 function wings(t: Tuning, downforce: number, drag: number, cost: number): Partial<Tuning> {
   return { downforce: t.downforce + (downforce * t.mass) / KNOBS.mass.value, drag: t.drag + drag, topSpeed: t.topSpeed - cost };
@@ -60,14 +64,14 @@ export const PARTS = {
   ],
   drivetrain: [
     { id: "stock", name: "Stock", blurb: "Drives the wheels it always did.", tune: nothing },
-    { id: "locked", name: "Welded diff", blurb: "Driven wheels in lockstep. Slides on demand.", tune: (t) => ({ diffLock: 1, gripRear: t.gripRear * 0.97, driftLimit: t.driftLimit + 5, driftCarry: Math.min(1, t.driftCarry + 0.1) }) },
-    { id: "rear", name: "Rear-wheel drive", blurb: "Front shafts in the bin.", tune: () => ({ rearDrive: 1 }) },
+    { id: "locked", name: "Welded diff", blurb: "Driven wheels in lockstep. Slides on demand, for a few tenths a lap.", tune: (t) => ({ diffLock: 1, gripRear: t.gripRear * 0.97, driftLimit: t.driftLimit + 5, driftCarry: Math.min(1, t.driftCarry + 0.1) }) },
+    { id: "rear", name: "Rear-wheel drive", blurb: "Front shafts in the bin. Changes nothing if there were none.", tune: () => ({ rearDrive: 1 }) },
     { id: "all", name: "All-wheel drive", blurb: "Pulls out of anything, gravel most of all.", tune: (t) => ({ rearDrive: 0.6, mass: t.mass + 45 }) },
   ],
   tyres: [
-    { id: "street", name: "Street", blurb: "Fine everywhere, best nowhere.", tune: nothing },
-    { id: "slick", name: "Slicks", blurb: "Glue on dry tarmac. Hopeless on anything else.", tune: (t) => ({ brakeForce: t.brakeForce * 1.14 }) },
-    { id: "drift", name: "Drift", blurb: "Hard rears that let go early and smoke for miles.", tune: (t) => ({ gripRear: t.gripRear * 0.94, slideRear: Math.min(0.95, t.slideRear + 0.05), peakSlip: t.peakSlip * 1.2, falloff: t.falloff * 0.6, driftLimit: t.driftLimit + 6, brakeForce: t.brakeForce * 0.93 }) },
+    { id: "street", name: "Street", blurb: "Fine everywhere, and the ones to have in the rain.", tune: nothing },
+    { id: "slick", name: "Slicks", blurb: "Glue on dry tarmac. Hopeless on anything else.", tune: (t) => ({ brakeForce: t.brakeForce * 1.14, bodyRoll: Math.min(SLICK_LEAN, t.bodyRoll) }) },
+    { id: "drift", name: "Drift", blurb: "Hard rears that let go early and smoke for miles. Slow, and worth it.", tune: (t) => ({ gripRear: t.gripRear * 0.94, slideRear: Math.min(0.95, t.slideRear + 0.05), peakSlip: t.peakSlip * 1.2, falloff: t.falloff * 0.6, driftLimit: t.driftLimit + 6, brakeForce: t.brakeForce * 0.93 }) },
     { id: "gravel", name: "Gravel", blurb: "Chunky blocks that dig into dirt, sand and grass.", tune: (t) => ({ brakeForce: t.brakeForce * 0.92 }) },
     { id: "studded", name: "Studded", blurb: "Spikes for snow and ice.", tune: (t) => ({ brakeForce: t.brakeForce * 0.88 }) },
   ],
@@ -75,7 +79,7 @@ export const PARTS = {
     { id: "stock", name: "Stock", blurb: "Soft enough for speed bumps.", tune: nothing },
     { id: "sport", name: "Lowered", blurb: "Shorter, stiffer springs.", tune: (t) => ({ ...springs(t, 1.25, -0.03), damping: t.damping * 1.22, antiRoll: t.antiRoll * 1.25, bodyRoll: t.bodyRoll * 0.88, gripFront: t.gripFront * 1.02, gripRear: t.gripRear * 1.02 }) },
     { id: "race", name: "Coilovers", blurb: "Flat through corners, harsh over kerbs.", tune: (t) => ({ ...springs(t, 1.6, -0.04), damping: t.damping * 1.5, antiRoll: t.antiRoll * 1.6, bodyRoll: t.bodyRoll * 0.72, gripFront: t.gripFront * 1.045, gripRear: t.gripRear * 1.045, steerRate: t.steerRate * 1.12 }) },
-    { id: "rally", name: "Long travel", blurb: "Sits high and shrugs off jumps.", tune: (t) => ({ ...springs(t, 0.92, 0.075), damping: t.damping * 1.35, bodyRoll: Math.min(1, t.bodyRoll * 1.2), airLevel: t.airLevel * 1.5, gripFront: t.gripFront * 0.99, gripRear: t.gripRear * 0.99 }) },
+    { id: "rally", name: "Long travel", blurb: "Sits high and shrugs off jumps.", tune: (t) => ({ ...springs(t, 0.92, 0.075), damping: t.damping * 1.35, bodyRoll: Math.min(RAISED_LEAN, t.bodyRoll * 1.2), airLevel: t.airLevel * 1.5, gripFront: t.gripFront * 0.99, gripRear: t.gripRear * 0.99 }) },
   ],
   brakes: [
     { id: "stock", name: "Stock", blurb: "They work, eventually.", tune: nothing },

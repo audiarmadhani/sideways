@@ -67,6 +67,10 @@ void main() {
   }
   gl_FragColor = vec4(vLight * strength, 0.0);
   #include <colorspace_fragment>
+  #ifdef TONE_MAPPING
+    // On low quality this lands on a finished picture, where plain adding would burn a pale road to white.
+    gl_FragColor.a = min(1.0, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)));
+  #endif
 }
 `;
 
@@ -101,7 +105,8 @@ export class GroundLight {
       side: DoubleSide,
     });
     this.mesh = new Mesh(buildQuads(design), material);
-    this.mesh.renderOrder = 2;
+    // After the pools of lamplight, which would make headlights and brake lights brighter too.
+    this.mesh.renderOrder = 3;
   }
 
   /** Lies on the plane through the four tyre contacts, given as heights in car space. */

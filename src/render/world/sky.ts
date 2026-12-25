@@ -70,8 +70,11 @@ export function buildSky(renderer: WebGLRenderer, look: Look, uniforms: WorldUni
   const studio = new Scene();
   // Without the disc: the sun lamp already gives that highlight.
   studio.add(new Mesh(geometry, material(0)));
-  const generator = new PMREMGenerator(renderer);
-  const environment = trash.keep(generator.fromScene(studio, 0, 1, RADIUS * 1.5));
-  generator.dispose();
-  return { dome, environment: environment.texture };
+  const bake = () => {
+    const generator = new PMREMGenerator(renderer);
+    const environment = trash.keep(generator.fromScene(studio, 0, 1, RADIUS * 1.5));
+    generator.dispose();
+    return environment.texture;
+  };
+  return { dome, bake };
 }

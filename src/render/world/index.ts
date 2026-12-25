@@ -5,6 +5,7 @@ import type { Conditions } from "../../sim/surfaces";
 import { buildBridges } from "./bridge";
 import { buildGravel } from "./gravel";
 import { buildGround, drawnHeights } from "./ground";
+import { clearLampPools } from "./lampPools";
 import { Lights } from "./lights";
 import { lookOf } from "./look";
 import { buildPad } from "./pad";
@@ -30,6 +31,8 @@ export function createWorldView(scene: Scene, renderer: WebGLRenderer, level: Le
   const snowy = snowLies(level, conditions);
   const trails = wet || snowy ? new Trails(renderer, wet ? "water" : "snow", conditions.weather === "snow", trash) : null;
   const uniforms = worldUniforms(groundArea(level), conditions, look, trails?.uniforms ?? NO_TRAILS);
+  // The test pad has no lamps to put in their place.
+  clearLampPools();
   trash.keep(uniforms.uShades.value);
   trash.keep(uniforms.uSlopes.value);
   trash.keep(uniforms.uPuddles.value);
@@ -43,7 +46,12 @@ export function createWorldView(scene: Scene, renderer: WebGLRenderer, level: Le
 
   const objects: Object3D[] = [sky.dome, ...lights.objects, ...weather.objects, ...ground(level, context, look, trash)];
   scene.add(...objects);
-  scene.environment = sky.environment;
+  const light = () => {
+    scene.environment = sky.bake();
+  };
+  light();
+  // It only ever existed on the graphics card, so it is gone when the card has started over.
+  renderer.domElement.addEventListener("webglcontextrestored", light);
   scene.background = new Color().copy(look.fogColour);
   scene.fog = new Fog(look.fogColour, look.fogNear, look.fogFar);
 
@@ -57,6 +65,7 @@ export function createWorldView(scene: Scene, renderer: WebGLRenderer, level: Le
     },
     dispose() {
       scene.remove(...objects);
+      renderer.domElement.removeEventListener("webglcontextrestored", light);
       scene.environment = null;
       scene.background = null;
       scene.fog = null;

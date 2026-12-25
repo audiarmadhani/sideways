@@ -1,6 +1,6 @@
 import { STOCK } from "../src/sim/parts";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { Vector3 } from "three";
+import { Matrix4, Quaternion, Vector3 } from "three";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { GameEvent, ModeLogic, SessionConfig } from "../src/game/contracts";
 import { type CarInput, IDLE } from "../src/sim/car";
@@ -9,6 +9,7 @@ import { playground } from "../src/sim/level";
 import { createPractice, createRace, createTrial, DriftScorer, raceEntries, readBestLaps } from "../src/sim/race";
 import { Ghost } from "../src/sim/race/ghost";
 import { Progress } from "../src/sim/race/progress";
+import { saveBestLap } from "../src/sim/race/records";
 import { Simulation, STEP } from "../src/sim/simulation";
 import { trackDef } from "../src/sim/track/tracks";
 import { trackLevel } from "../src/sim/track/trackLevel";
@@ -47,6 +48,8 @@ function carry(logic: ModeLogic, sim: Simulation, from: number, to: number, spee
     const sample = track.atDistance(s);
     const beyond = s - Math.round(s / track.spacing) * track.spacing;
     sim.player.place(track.point(sample, 0, 0.5).addScaledVector(sample.forward, beyond), track.pose(s).heading);
+    // Flat on the road, also where the road climbs. A level car on a slope has wheels in the air.
+    sim.player.body.setRotation(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(sample.right, sample.up, sample.forward.clone().negate())), true);
     sim.player.body.setLinvel(sample.forward.clone().multiplyScalar(speed), true);
     sim.player.step(IDLE, STEP);
     events.push(...logic.afterStep(STEP));
@@ -158,6 +161,8 @@ describe("race", () => {
     const rest = carry(race, sim, lap - 10, lap * 2 + 5, 60);
     expect(rest.map((e) => e.kind)).toEqual(["lap", "lap", "finish"]);
     expect(rest.at(-1)).toEqual({ kind: "finish", position: 1 });
+    expect(rest[0]).toMatchObject({ last: false });
+    expect(rest[1]).toMatchObject({ last: true });
 
     const hud = race.hud().race!;
     expect(hud.lastLap).toBeCloseTo(lap / 60, 1);
@@ -176,17 +181,35 @@ describe("race", () => {
     const rival = sim.cars[1]!;
     for (let i = 0; i <= 3 / STEP; i++) race.afterStep(STEP);
     // Both at 20 m/s, the rival 30 m behind.
+    const gaps: number[] = [];
     for (let i = 0; i < 6 / STEP; i++) {
       const s = i * STEP * 20;
       const a = track.pose(s), b = track.pose(s - 30);
       sim.player.place(a.position, a.heading);
       rival.place(b.position, b.heading);
       race.afterStep(STEP);
+      if (s > 60) gaps.push(race.hud().race?.standings[1]?.gap ?? Infinity);
     }
+    expect(Math.min(...gaps)).toBeGreaterThan(1.35);
+    expect(Math.max(...gaps)).toBeLessThan(1.65);
     const { standings } = race.hud().race!;
     expect(standings.map((s) => s.player)).toEqual([true, false]);
     expect(standings[0]?.gap).toBe(0);
     expect(standings[1]?.gap).toBeCloseTo(1.5, 0);
+  });
+
+  test("the last of many easy rivals waits for a player it is level with, a lone one races on", () => {
+    const urgeWhenLevel = (rivals: number) => {
+      const { sim, race } = start({ rivals, difficulty: "easy" });
+      for (let i = 0; i <= 3 / STEP; i++) race.afterStep(STEP);
+      const { position, heading } = track.pose(-6);
+      sim.cars.forEach((car) => car.place(position, heading));
+      for (let i = 0; i < 1 / STEP; i++) race.afterStep(STEP);
+      race.inputs(FLAT_OUT);
+      return race.field.pilot(rivals).urge;
+    };
+    expect(urgeWhenLevel(7)).toBeLessThan(0.9);
+    expect(urgeWhenLevel(1)).toBeGreaterThanOrEqual(1);
   });
 
   test.each([10, 40, 120])("going back %i metres and being put back on the road doesn't cost a lap", (back) => {
@@ -199,6 +222,20 @@ describe("race", () => {
     const events = carry(race, sim, put, 2 * lap + 5, 40);
     expect(events.filter((e) => e.kind === "lap")).toHaveLength(2);
     expect(race.results()).not.toBeNull();
+  });
+
+  test.each([
+    ["with", false, true],
+    ["without", false, false],
+    ["against a quicker record, with", true, true],
+  ])("only a lap better than any before counts as the best, %s somewhere to keep records", (_, record, keeps) => {
+    if (!keeps) vi.stubGlobal("localStorage", undefined);
+    const { sim, race } = start({ rivals: 0, laps: 3 });
+    if (record) saveBestLap(track.def.id, 5);
+    for (let i = 0; i <= 3 / STEP; i++) race.afterStep(STEP);
+    const events = [carry(race, sim, -6, lap + 1, 40), carry(race, sim, lap + 1, 2 * lap + 1, 30), carry(race, sim, 2 * lap + 1, 3 * lap + 5, 50)].flat();
+    expect(events.flatMap((e) => (e.kind === "lap" ? [e.best] : []))).toEqual(record ? [false, false, false] : [true, false, true]);
+    expect(race.results()).toMatchObject({ newBest: !record });
   });
 
   test("a rescued car goes back to where it was, but never on top of another", () => {

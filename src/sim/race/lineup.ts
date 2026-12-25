@@ -1,6 +1,6 @@
 import type { SessionConfig } from "../../game/contracts";
 import { DRIVERS, type Personality, STAND_IN } from "../ai/personality";
-import { carSpec } from "../carSpecs";
+import { type CarSpec, carSpec, tuningFor } from "../carSpecs";
 import type { Level } from "../level";
 import { seeded } from "../random";
 import { rivalSetup } from "../setups";
@@ -19,7 +19,7 @@ export interface RaceLineup {
 export function raceEntries(config: SessionConfig, level: Level, playerTuning: Tuning): RaceLineup {
   const { track } = level;
   if (!track) throw new Error("A race needs a track");
-  const rivals = fieldFor(level.id, track.def.style)
+  const rivals = fieldFor(level.id, track.def.style, carSpec(config.car))
     .filter((d) => !alike(d.colour, config.colour))
     .slice(0, config.rivals);
   const setup = rivalSetup(config, track.def);
@@ -32,18 +32,35 @@ export function raceEntries(config: SessionConfig, level: Level, playerTuning: T
   };
 }
 
+/** Who fills the empty places in a race between people, as places in `DRIVERS`, in the order they get a seat. Nobody who looks or is called like one of the people. */
+export function rivalsFor(track: TrackDef, people: readonly { readonly name: string; readonly colour: string }[]): number[] {
+  return fieldFor(track.id, track.style).filter((d) => !people.some((p) => alike(d.colour, p.colour) || d.name.toLowerCase() === p.name.toLowerCase())).map((d) => DRIVERS.indexOf(d));
+}
+
 /** How much being on the wrong kind of road counts against a driver when seats are drawn. */
 const AWAY = 0.6;
+/** The same for a car much quicker or slower than the player's, so that a hot hatch isn't up against a grid of supercars. */
+const MISMATCH = 1.8;
 
-/** Every driver in the order they get a seat here: mostly those at home on this kind of road, in different cars. */
-function fieldFor(place: string, style: TrackDef["style"]): Personality[] {
+/** Every driver in the order they get a seat here: mostly those at home on this kind of road, in different cars that suit the player's. */
+function fieldFor(place: string, style: TrackDef["style"], match?: CarSpec): Personality[] {
   const random = seeded([...place].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 7) % 99991);
   const drawn = DRIVERS
-    .map((driver) => ({ driver, luck: random() - (driver.home === "anywhere" || driver.home === style ? 0 : AWAY) }))
+    .map((driver) => {
+      const away = driver.home === "anywhere" || driver.home === style ? 0 : AWAY;
+      const mismatch = match ? MISMATCH * Math.abs(Math.log(punch(carSpec(driver.car)) / punch(match))) : 0;
+      return { driver, luck: random() - away - mismatch };
+    })
     .toSorted((a, b) => b.luck - a.luck)
     .map(({ driver }) => driver);
   const first = drawn.filter((d, i) => drawn.findIndex((other) => other.car === d.car) === i);
   return [...first, ...drawn.filter((d) => !first.includes(d))];
+}
+
+/** Power for its weight, which decides most of a car's lap time. */
+function punch(spec: CarSpec): number {
+  const { power, mass } = tuningFor(spec);
+  return power / mass;
 }
 
 function alike(a: string, b: string): boolean {

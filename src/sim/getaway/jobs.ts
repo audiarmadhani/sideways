@@ -30,8 +30,8 @@ export function nextJob(track: Track, from: number, travel: number, random: () =
 function pickStop(track: Track, from: number, travel: number, range: readonly [number, number], random: () => number): Stop {
   const direction = random() < JOB.onwards ? travel : -travel;
   const options = [stopsTowards(track, from, direction, range), stopsTowards(track, from, -direction, range)].find((o) => o.length > 0);
-  const sample = options?.[Math.floor(random() * options.length)];
-  if (!sample) throw new Error(`${track.def.id} has nowhere to stop`);
+  // No ramp stands in the way of driving with the lap, so that is where to go if nothing suits.
+  const sample = options?.[Math.floor(random() * options.length)] ?? track.atDistance(from + track.length * range[0]);
   const side = random() < 0.5 ? -1 : 1;
   return { s: sample.s, position: track.point(sample, side * sample.halfWidth * 0.35) };
 }
@@ -44,7 +44,7 @@ function stopsTowards(track: Track, from: number, direction: number, [least, mos
       const near = track.at(sample.index + k);
       return near.lift === 0 && Math.abs(near.curvature) < 0.02;
     });
-    if (calm && !sample.bridge && !crossesRampBack(track, from, direction * d)) out.push(sample);
+    if (calm && !crossesRampBack(track, from, direction * d)) out.push(sample);
   }
   return out;
 }

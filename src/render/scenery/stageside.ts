@@ -21,7 +21,7 @@ const TIMBER = hue("#8a7050");
 const MARSHAL = hue("#d0672a");
 const JACKETS: Palette = ["#b04a3e", "#cba246", "#446f97", "#d8d3c5", "#43877b", "#b0607d", "#6c5b90", "#cc7539", "#2f3b55", "#8b9b4e", "#e2ddd1", "#4b4a4b", "#7f8fa0", "#8f5a3c"].map(hue);
 /** Roughly how many people come to watch a stage. */
-const TURNOUT = 1350;
+const TURNOUT = 1330;
 /** People of one party stand within this many metres along the road, so they can be drawn or skipped together. */
 const PARTY = { length: 14, size: 34 } as const;
 

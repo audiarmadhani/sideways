@@ -142,8 +142,8 @@ describe.each(RALLY_STAGES.map((def) => [def.id, def] as const))("%s crowd", (_i
         for (const { x, z, safe } of crowd.standing()) {
           if (!safe && car.covers(x, z)) struck++;
           const before = last.get(k);
-          // The first look puts everybody in their place at once.
-          if (i > 5 && before && !safe) quickest = Math.max(quickest, Math.hypot(x - before.x, z - before.z) / dt);
+          // People who have been out of the player's sight are put in their place at once, 70 m or more away.
+          if (before && !safe && Math.hypot(before.x - car.at.x, before.z - car.at.z) < 60) quickest = Math.max(quickest, Math.hypot(x - before.x, z - before.z) / dt);
           last.set(k++, { x, z });
         }
       }

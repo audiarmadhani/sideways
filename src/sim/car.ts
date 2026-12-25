@@ -23,16 +23,27 @@ export function restingWheel(t: Tuning): number {
   return CAR.mountY - t.travel + (t.mass * t.gravity) / 4 / t.springRate;
 }
 
-const WHEEL_INERTIA = 1.6;
+export const WHEEL_INERTIA = 1.6;
 const RAY_LIFT = 0.4;
 /** Below this speed slip is measured against a fixed speed, so a parked car doesn't jitter. */
-const SLIP_SPEED_FLOOR = 3;
+export const SLIP_SPEED_FLOOR = 3;
 
 /** How much of the stability help remains while the handbrake is on. */
 const HANDBRAKE_ASSIST = 0.25;
 /** Top of each gear as a share of top speed. */
 const GEAR_TOPS = [0.24, 0.4, 0.58, 0.78, 1.02] as const;
-const SHIFT_TIME = 0.09;
+export const SHIFT_TIME = 0.09;
+/** Share of the power that is left during an upshift. */
+export const SHIFT_POWER = 0.55;
+/** Where the revs are heading, from where the road would have them, while the driven wheels spin. Short of the red line, so that the shift light stays off. */
+const SPINNING_REVS = 0.9;
+/** The driven wheels are this much faster than the road when they count as spinning freely, m/s. */
+const SPINNING_FREE = 6;
+
+/** Road speed at which a gear hands over to the next one, m/s. The top gear never does. */
+export function upshiftSpeed(gear: number, topSpeed: number): number {
+  return gear < GEAR_TOPS.length ? (GEAR_TOPS[gear - 1] ?? 1) * topSpeed * 0.97 : Infinity;
+}
 
 export interface CarInput {
   /** 0 to 1 */
@@ -184,6 +195,12 @@ export class Car {
     return this.up.y < 0.25;
   }
 
+  /** Off its wheels: on its roof or side, or leaning against something. */
+  isTipped(): boolean {
+    this.readBody();
+    return this.up.y < 0.55;
+  }
+
   /** A parked-away car: no physics, no collisions, should not be drawn. */
   get active(): boolean {
     return this.body.isEnabled();
@@ -214,7 +231,7 @@ export class Car {
     const grounded = this.wheels.filter((w) => w.grounded).length;
     this.applySuspension(dt);
     this.updateEngine(input.throttle, dt);
-    this.applyTyres(drive * this.health.power, brake, input.handbrake, dt);
+    this.applyTyres(drive, brake, input.handbrake, dt);
 
     const v2 = this.speed * this.speed;
     if (this.speed > 0.1) this.push(this.vel.clone().multiplyScalar((-t.drag * v2 * dt) / this.speed), this.com);
@@ -278,18 +295,18 @@ export class Car {
     this.steer = towards(this.steer, clamp((input.steer * reach + this.health.pull) * deg + follow, -limit, limit), t.steerRate * deg * dt);
   }
 
-  /** Turns pedal positions into newtons. The brake pedal is also reverse. */
+  /** What the pedals ask for: `drive` as a share of what the engine has, negative in reverse, and `brake` in newtons. The brake pedal is also reverse. */
   private pedals(input: CarInput, forwardSpeed: number): { drive: number; brake: number } {
     const t = this.tuning;
     // Reverse only engages from a standstill, so the pedal still brakes in the middle of a spin.
     this.reversing = input.brake > 0 && input.throttle === 0 && (this.reversing || this.speed < 1);
     if (this.reversing) {
-      return { drive: forwardSpeed > -12 ? -input.brake * t.driveForce * 0.6 : 0, brake: 0 };
+      return { drive: forwardSpeed > -12 ? -input.brake * 0.6 : 0, brake: 0 };
     }
-    return { drive: input.throttle * t.driveForce, brake: input.brake * t.brakeForce };
+    return { drive: input.throttle, brake: input.brake * t.brakeForce };
   }
 
-  /** Works out gear and revs from the driven wheels. Upshifts briefly ease the power. */
+  /** The gear follows the road speed, and the revs rise above it while the driven wheels spin. Upshifts briefly ease the power. */
   private updateEngine(throttle: number, dt: number): void {
     const [fl, fr, rl, rr] = this.wheels;
     const rear = this.tuning.rearDrive;
@@ -304,16 +321,15 @@ export class Car {
     if (this.gear === 0) this.gear = 1;
     const topOf = (gear: number) => (GEAR_TOPS[gear - 1] ?? 1) * this.tuning.topSpeed;
     if (this.sinceShift > 0.4) {
-      if (this.gear < GEAR_TOPS.length && wheelSpeed > topOf(this.gear) * 0.97) {
-        this.gear++;
-        this.sinceShift = 0;
-      } else if (this.gear > 1 && wheelSpeed < topOf(this.gear - 1) * 0.72) {
-        this.gear--;
-        this.sinceShift = 0;
-      }
+      const before = this.gear;
+      while (this.speed > upshiftSpeed(this.gear, this.tuning.topSpeed)) this.gear++;
+      while (this.gear > 1 && this.speed < topOf(this.gear - 1) * 0.72) this.gear--;
+      if (this.gear !== before) this.sinceShift = 0;
     }
+    const rolling = Math.min(wheelSpeed, this.speed) / topOf(this.gear);
+    const spinning = clamp((wheelSpeed - this.speed) / SPINNING_FREE, 0, 1);
     const idle = 0.14 + throttle * 0.1;
-    const target = clamp(Math.max(idle, wheelSpeed / topOf(this.gear)), 0, 1);
+    const target = clamp(Math.max(idle, rolling + Math.max(0, SPINNING_REVS - rolling) * 0.7 * spinning), 0, 1);
     this.rpm += (target - this.rpm) * Math.min(1, dt * 14);
   }
 
@@ -396,10 +412,10 @@ export class Car {
 
       const share = (w.front ? 1 - t.rearDrive : t.rearDrive) / 2;
       const wheelSpeed = Math.abs(w.spin * r);
-      const powerLimit = (t.power * 1000) / Math.max(wheelSpeed, 1);
-      const cut = clamp((t.topSpeed - wheelSpeed) / 3, 0, 1) * (this.sinceShift < SHIFT_TIME ? 0.55 : 1);
+      const pull = Math.min(t.driveForce * this.health.power, (t.power * 1000) / Math.max(wheelSpeed, 1));
+      const cut = clamp((t.topSpeed - wheelSpeed) / 3, 0, 1) * (this.sinceShift < SHIFT_TIME ? SHIFT_POWER : 1);
       const clutch = handbrake ? 0 : 1;
-      const wheelDrive = clamp(drive, -powerLimit, powerLimit) * share * cut * clutch;
+      const wheelDrive = drive * pull * share * cut * clutch;
 
       // Implicit in spin: an explicit step is unstable here because the wheel is so light.
       const stiffness = stiffnessAt(w.spin);

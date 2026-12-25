@@ -7,6 +7,7 @@ import { Hands, type Feel, feel, wrapAngle } from "./hands";
 import { speedProfile } from "./pace";
 import { type Personality, SKILL, type Skill } from "./personality";
 import { type LineSet, linesFor, type RacingLine } from "./racingLine";
+import { pedalFor } from "./steering";
 
 /** Another car as a driver sees it. */
 export interface Neighbour {
@@ -138,7 +139,7 @@ export class Driver {
     // The brake pedal turns into reverse at a standstill.
     if (brake > 0 && this.car.speed < 1.2) return { throttle: 0, brake: 0, steer, handbrake: true };
     const cornering = Math.abs(guide.curvature) * now.forward * now.forward > CORNERING;
-    return { throttle: cornering ? throttle : Math.min(throttle, this.skill.throttle), brake, steer, handbrake: false };
+    return { throttle: cornering ? throttle : Math.min(throttle, pedalFor(this.car, this.skill.throttle)), brake, steer, handbrake: false };
   }
 
   /** Bends back towards the guide like a damped spring, on top of the bend of the road itself. */
@@ -270,7 +271,8 @@ export class Driver {
   private watchTrouble(now: Feel, facing: number, dt: number): void {
     const flipped = this.car.isUpsideDown();
     const slow = this.car.speed < 1.5;
-    this.stuckFor = slow && this.queue > 1 ? this.stuckFor + dt : 0;
+    // Behind a car that doesn't move there is more patience, but not for ever.
+    this.stuckFor = slow ? this.stuckFor + dt * (this.queue > 1 ? 1 : 0.4) : 0;
     this.lostFor = slow || flipped || facing > 2 ? this.lostFor + dt : Math.max(0, this.lostFor - dt * 0.6);
     if (flipped && this.lostFor > 2.5) this.needsRescue = true;
     if (this.lostFor > GIVE_UP_AFTER) this.needsRescue = true;

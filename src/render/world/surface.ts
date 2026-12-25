@@ -1,6 +1,7 @@
 import { type Color, type DataTexture, type IUniform, MeshStandardMaterial, type MeshStandardMaterialParameters, Vector4 } from "three";
 import { type Conditions, DRY_LEAN, PUDDLES } from "../../sim/surfaces";
 import type { Look } from "./look";
+import { LAMP_POOLS_GLSL, lampPools } from "./lampPools";
 import { mirror, MIRROR_GLSL } from "./mirror";
 import { type Area, noiseTextures, noPuddles, puddleTexture } from "./textures";
 import { TRAILS_GLSL, type TrailUniforms } from "./trails";
@@ -37,6 +38,7 @@ export function worldUniforms(area: Area, conditions: Conditions, look: Look, tr
     uSkyHorizon: { value: look.skyHorizon },
     uRoadTint: { value: look.roadTint },
     ...mirror,
+    ...lampPools,
     ...trails,
   };
 }
@@ -78,6 +80,7 @@ const COMMON = /* glsl */ `
     return lean * lean * 0.5;
   }
   ${MIRROR_GLSL}
+  ${LAMP_POOLS_GLSL}
   ${TRAILS_GLSL}
 
   /** r soft cloud, g fine grain, b distance to cell borders, a large blotches */
@@ -121,7 +124,7 @@ const COMMON = /* glsl */ `
     vec2 overhead = vWorld.xz + bounce.xz / up * 38.0;
     float cloud = shades(overhead / 190.0 + uTime * 0.002).r * 0.65 + shades(turned(overhead) / 71.0).a * 0.35;
     vec3 sky = mix(uSkyHorizon, uSkyTop, pow(up, 0.6));
-    return sky * (0.3 + 1.05 * smoothstep(0.3, 0.8, cloud)) * vec3(0.46, 0.54, 0.76);
+    return sky * (0.3 + 1.05 * smoothstep(0.3, 0.8, cloud)) * vec3(0.5, 0.56, 0.68);
   }
 
   /** The way a look bounces off the surface. The slope is added to its normal. */
@@ -178,6 +181,15 @@ const COMMON = /* glsl */ `
     s.glow += reflection(look, slope, (1.0 - film) * 2.0, film > 0.0 ? uMirrorSteps : 0) * share;
     #ifdef LAMPS
     s.glow += smearedLamps(vWorld, rings.x * 0.05 + (shades(vWorld.xz / 2.1).r - 0.5) * 0.007) * (1.0 - 0.35 * film);
+    // What is mirrored was lit already. Lit again, it would show up in the next picture brighter still, and so on until the road is white.
+    // The same goes for the shine of the sun and the sky, which no lamp makes any stronger.
+    vec3 gain = poolGain(vWorld);
+    s.glow /= gain;
+    glint /= gain;
+    #ifdef TONE_MAPPING
+    // On low quality the pools brighten a finished picture. The tone curve has hidden most of the step down by then, so take a larger one.
+    glint /= gain;
+    #endif
     #endif
   }
 

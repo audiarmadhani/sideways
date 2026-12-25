@@ -3,7 +3,7 @@ import type { Car } from "../car";
 import type { Track, TrackPosition } from "../track/track";
 import { strayOf } from "../track/verge";
 
-/** A car this far above or below the road is not on the track. */
+/** A car this far above or below the road is not on the track, unless it is jumping. */
 const TOO_HIGH = 4.5;
 const TOO_LOW = -1.5;
 /** Open country beside a rally stage may lie this much higher or lower than the road. */
@@ -16,7 +16,7 @@ const LARGEST_STEP = 14;
 const LIFTED = 2.5;
 
 const WRONG_WAY_AFTER = 1;
-const LOST_AFTER = 3;
+export const LOST_AFTER = 3;
 
 /** Follows one car around the track. Distance only counts while the car is on the road. */
 export class Progress {
@@ -30,6 +30,8 @@ export class Progress {
   /** Speed along the road, m/s. */
   pace = 0;
   wrongWay = false;
+  /** Off the road for so long, or back on it so much further along, that only being put back helps. */
+  astray = false;
   /** Last place on the track where the car was fine: on its wheels and going the right way. */
   goodDistance: number;
   private awkwardFor = 0;
@@ -59,7 +61,8 @@ export class Progress {
 
     const { halfWidth, bridge } = next.sample;
     const slack = track.def.style === "rally" && !bridge && Math.abs(next.lateral) > halfWidth ? HILLSIDE : 0;
-    const onRoad = Math.abs(next.lateral) < halfWidth + strayOf(track.def) && next.height > TOO_LOW - slack && next.height < TOO_HIGH + slack;
+    const ceiling = car.airTime > 0 ? Infinity : TOO_HIGH + slack;
+    const onRoad = Math.abs(next.lateral) < halfWidth + strayOf(track.def) && next.height > TOO_LOW - slack && next.height < ceiling;
     this.offTrack = !onRoad || moved > (this.offTrack ? LARGEST_CUT : LARGEST_STEP);
     if (!this.offTrack) {
       this.here = next;
@@ -78,7 +81,20 @@ export class Progress {
 
     this.awkwardFor = facing < -0.25 && this.pace < 1 && upright ? this.awkwardFor + dt : 0;
     this.lostFor = this.offTrack ? this.lostFor + dt : 0;
-    this.wrongWay = this.awkwardFor > WRONG_WAY_AFTER || this.lostFor > LOST_AFTER;
+    this.wrongWay = this.awkwardFor > WRONG_WAY_AFTER;
+    this.astray = this.lostFor > LOST_AFTER;
+  }
+
+  /** Takes over what the car's own driver counted, when we lost track of it or were never told. */
+  adopt(distance: number): void {
+    const { length, spacing } = this.track;
+    const s = ((distance % length) + length) % length;
+    this.here = this.track.locate(this.point.copy(this.car.body.translation()), Math.round(s / spacing));
+    this.was.copy(this.point);
+    this.distance = this.goodDistance = distance;
+    this.furthest = Math.max(this.furthest, distance);
+    this.offTrack = false;
+    this.awkwardFor = this.lostFor = 0;
   }
 
   /**

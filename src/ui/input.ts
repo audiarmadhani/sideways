@@ -39,11 +39,19 @@ export class Controls {
       if (DRIVE_KEYS.has(e.code)) this.held.add(e.code);
       if (action && !e.repeat) this.onAction(action);
     }, true);
-    addEventListener("keyup", (e) => this.held.delete(e.code), true);
+    addEventListener("keyup", (e) => {
+      this.held.delete(e.code);
+      // macOS doesn't tell when a key is let go while Cmd is down.
+      if (e.key === "Meta") this.held.clear();
+    }, true);
     addEventListener("blur", () => this.held.clear());
+    // Its battery is empty, or somebody tripped over the cable.
+    addEventListener("gamepaddisconnected", ({ gamepad }) => {
+      if (this.on && gamepad.mapping === "standard") this.onAction("pause");
+    });
   }
 
-  /** Turn off while a menu is open: driving keys and actions are then ignored. */
+  /** Turn off while a menu is open: driving keys and actions are then ignored. Keys that stay down all the while count again afterwards. */
   get enabled(): boolean {
     return this.on;
   }
@@ -51,7 +59,6 @@ export class Controls {
     if (on === this.on) return;
     this.on = on;
     this.since = performance.now();
-    this.held.clear();
     // The button that closed the menu is still down. Treat it as old news until it is let go.
     if (on) for (const [index] of ACTION_BUTTONS) this.buttonsDown.add(index);
   }

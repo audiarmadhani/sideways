@@ -286,10 +286,10 @@ function waterMaterial(kind: "still" | "river", uniforms: Record<string, IUnifor
       float wash = 0.10 + 0.13 * ragged + 0.05 * sin(t * 0.9 + ragged * 9.0);
       float foam = smoothstep(wash + 0.1, wash, depth);
       #ifdef RIVER
-        // Streaks and broken caps where the bed is rough, and only scraps along the banks.
+        // Streaks and broken caps where the bed is rough, and only scraps along the banks. A ford is shallow all the way across.
         float cells = shades(flow / 6.1 + riffle * 0.03).b;
         float streak = shades(flow / vec2(3.3, 11.0)).r;
-        foam *= smoothstep(0.35, 0.65, streak) * 0.8;
+        foam *= smoothstep(0.35, 0.65, streak) * 0.8 * smoothstep(0.6, 0.9, vA.x);
         foam = max(foam, smoothstep(0.75, 1.1, vB.w + streak * 0.55) * smoothstep(0.5, 0.12, cells));
         foam = max(foam, smoothstep(0.62, 0.78, streak) * (0.12 + 0.4 * hurry));
       #endif

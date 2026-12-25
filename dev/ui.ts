@@ -53,9 +53,10 @@ const read = () => {
 read();
 function pause(): void {
   controls.enabled = false;
-  ui.showPause();
+  ui.showPause(false);
 }
 const ui = createUi(root, {
+  onOnline: log("online"),
   onStart: (chosen) => {
     heard.push("start");
     drive(chosen);
@@ -91,7 +92,7 @@ const raceRows = (order: readonly number[]): Extract<Results, { kind: "race" }>[
   order.map((n, i) => {
     const racer = RACERS[n];
     if (!racer) throw new Error("No such racer");
-    return { ...racer, total: 184.2 + i * 3.71, estimated: i > 4, best: i === 7 ? null : 59.4 + ((n * 7) % 5) * 0.63 };
+    return { ...racer, total: 184.2 + i * 3.71, estimated: i > 4, best: i === 7 ? null : 59.4 + ((n * 7) % 5) * 0.63, out: false };
   });
 
 switch (screen) {
@@ -102,10 +103,10 @@ switch (screen) {
     ui.setLoading(true);
     break;
   case "won":
-    ui.showResults({ kind: "race", position: 1, rows: raceRows([0, 1, 2, 3, 4, 5, 6, 7]), driftTotal: 48210 }, config);
+    ui.showResults({ kind: "race", position: 1, rows: raceRows([0, 1, 2, 3, 4, 5, 6, 7]), lastCall: null, over: false, newBest: false, driftTotal: 48210 }, config);
     break;
   case "lost":
-    ui.showResults({ kind: "race", position: 6, rows: raceRows([3, 1, 2, 6, 4, 0, 5, 7]), driftTotal: 9120 }, config);
+    ui.showResults({ kind: "race", position: 6, rows: raceRows([3, 1, 2, 6, 4, 0, 5, 7]), lastCall: null, over: false, newBest: false, driftTotal: 9120 }, config);
     break;
   case "haul":
   case "busted":
@@ -155,7 +156,7 @@ function hudAt(t: number): HudState {
   const standings: Standing[] = order.map((n, i) => {
     const racer = RACERS[n];
     if (!racer) throw new Error("No such racer");
-    return { ...racer, gap: i === 0 ? 0 : i * 1.37 + Math.sin(t) * 0.2, finished: false };
+    return { ...racer, id: n, gap: i === 0 ? 0 : i * 1.37 + Math.sin(t) * 0.2, finished: false, out: false };
   });
   const flip = state === "flip";
   return {
@@ -169,6 +170,7 @@ function hudAt(t: number): HudState {
     airTime: state === "air" ? 1.24 : 0,
     countdown: screen === "countdown" ? (query.has("play") ? (t > 4 ? null : Math.max(0, 3 - Math.floor(t))) : Number(query.get("left") ?? 2)) : null,
     wrongWay: state === "wrong",
+    astray: state === "astray",
     upsideDown: flip,
     damage: config.damage
       ? {
@@ -186,13 +188,13 @@ function hudAt(t: number): HudState {
       mode === "race" || mode === "trial"
         ? {
             lap: 2, laps: mode === "race" ? 5 : null, position: standings.findIndex((s) => s.player) + 1,
-            time: 60 + t, lapTime: 23.4 + t, lastLap: 62.91, bestLap: 61.87, delta: mode === "trial" || busy ? Math.sin(t) * -0.6 : null,
+            time: 60 + t, lapTime: 23.4 + t, lastLap: 62.91, bestLap: 61.87, delta: mode === "trial" || busy ? Math.sin(t) * -0.6 : null, lastCall: null,
             standings: mode === "race" ? standings : standings.filter((s) => s.player),
           }
         : null,
     getaway:
       mode === "getaway"
-        ? { cash: busy ? 12400 : 0, deliveries: busy ? 3 : 0, heat: busy ? 3 : 1, busted: busy ? 0.62 : 0, timeLeft: busy ? 48 - (t % 40) : 90, distance: 264 - (t % 9) * 26, carrying: busy, police }
+        ? { cash: busy ? 12400 : 0, deliveries: busy ? 3 : 0, heat: busy ? 3 : 1, busted: busy ? 0.62 : 0, timeLeft: busy ? 48 - (t % 40) : 90, distance: 264 - (t % 9) * 26, behind: false, carrying: busy, police }
         : null,
   };
 }

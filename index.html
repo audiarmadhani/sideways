@@ -5,11 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Sideways</title>
     <link rel="icon" href="data:," />
-    <style>html { background: #17130f; }</style>
+    <style>
+      html { background: #17130f; }
+      /* Until the game takes over. */
+      .boot { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: 34em; padding: 0 1.5em; color: #cdbfa5; font: 500 18px/1.5 "Avenir Next", "Helvetica Neue", Arial, sans-serif; text-align: center; }
+    </style>
   </head>
   <body>
     <canvas id="view"></canvas>
-    <div id="ui"></div>
+    <div id="ui"><p class="boot">Loading</p></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

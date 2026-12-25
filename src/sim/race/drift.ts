@@ -16,7 +16,7 @@ const MAX_MULTIPLIER = 6;
 /** A knock that takes this much speed off in one step costs the slide in progress, m/s. Brushing a wall is fine. */
 export const SPOILING_HIT = 3;
 /** Anything smaller is dropped without a fuss. */
-const MIN_BANKED = 60;
+export const MIN_BANKED = 60;
 
 /** Scores one car's slides: angle times speed, times a multiplier for keeping it going. */
 export class DriftScorer {

@@ -1,12 +1,23 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, DstColorFactor, type Group, Mesh, MeshBasicMaterial, OneFactor, Points, PointsMaterial, Vector3, type Vector4,
 } from "three";
+import { LAMP_GAIN } from "../world/lampPools";
 import type { Lamp } from "./trackside";
 import type { Site } from "./site";
 
 const WARM = new Color("#ffd9a8");
-/** What a lamp adds to moonlight, which is blue: the two together come out a pale, warm white. */
-const GAIN = new Color(1, 0.62, 0.35).multiplyScalar(7);
+const GAIN = new Color(...LAMP_GAIN);
+/**
+ * On low quality the picture underneath has been through the tone curve already, where the same light is
+ * a much smaller step. No more than double fits in the blend, so then all of the colour gives way.
+ */
+const intoFinished = (share: number) => /* glsl */ `
+#ifdef TONE_MAPPING
+  vec3 more = pow(1.0 + gl_FragColor.rgb, vec3(1.0 / 2.2)) - 1.0;
+  gl_FragColor.rgb = more / max(1.0, more.r) * ${share.toFixed(2)};
+#endif`;
+/** Snow is nearly as bright as the screen goes, so there the light has little room left. */
+const ON_SNOW = 0.6;
 const RINGS = 9;
 const SPOKES = 24;
 
@@ -18,12 +29,16 @@ export class Lamplight {
   private readonly pools: Mesh<BufferGeometry, MeshBasicMaterial>;
   private readonly halos: Points<BufferGeometry, PointsMaterial>;
 
-  constructor(site: Site, private readonly lamps: readonly Lamp[], strength: number, group: Group) {
+  constructor(site: Site, private readonly lamps: readonly Lamp[], strength: number, snowy: boolean, group: Group) {
     const pools = new MeshBasicMaterial({
       vertexColors: true, color: new Color(1, 1, 1).multiplyScalar(strength ** 2), transparent: true, depthWrite: false, fog: false,
       blending: CustomBlending, blendSrc: DstColorFactor, blendDst: OneFactor,
       polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
     });
+    pools.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <tonemapping_fragment>", intoFinished(snowy ? ON_SNOW : 1)).replace("#include <colorspace_fragment>", "");
+    };
+    pools.customProgramCacheKey = () => `lamplight-${snowy}`;
     this.pools = new Mesh(poolGeometry(site, lamps), pools);
     this.pools.renderOrder = 2;
 

@@ -27,11 +27,18 @@ function levelOf(id: TrackId): Level {
 describe.each(TRACKS.map((t) => t.id))("racing line on %s", (id) => {
   const track = levelOf(id).track!;
   const { ideal, left, right } = linesFor(track);
-  const bending = (line: typeof ideal) => line.curvature.reduce((sum, k, i) => sum + k * k * (line.step[i] ?? 0), 0);
 
   test("stays on the road and straightens the corners", () => {
-    const centre = track.samples.reduce((sum, s) => sum + s.curvature ** 2 * track.spacing, 0);
-    expect(bending(ideal)).toBeLessThan(centre * 0.7);
+    // Both measured from the path itself: the curvature of the samples is blurred, which hides part of the bending.
+    const bending = (lateral: (i: number) => number) => {
+      const path = track.samples.map((s, i) => track.point(s, lateral(i)).setY(0));
+      return path.reduce((sum, p, i) => {
+        const before = p.clone().sub(path.at(i - 1)!);
+        const after = path[(i + 1) % path.length]!.clone().sub(p);
+        return sum + before.angleTo(after) ** 2 / ((before.length() + after.length()) / 2);
+      }, 0);
+    };
+    expect(bending((i) => ideal.lateral[i] ?? 0)).toBeLessThan(bending(() => 0) * 0.7);
     track.samples.forEach((s, i) => expect(Math.abs(ideal.lateral[i] ?? 0)).toBeLessThan(s.halfWidth));
   });
 
@@ -49,11 +56,12 @@ describe.each(TRACKS.map((t) => t.id))("racing line on %s", (id) => {
 test.each([["coral", "snow"], ["docks", "clear"]] as const)("every car laps %s in the %s at the limit, alone and off the walls", (id, weather) => {
   const drives = soloDrives(levelOf(id), CAR_SPECS.map((spec) => ({ spec })), weather, "expert", 1);
   drives.forEach((drive, i) => {
-    const name = CAR_SPECS[i]?.id;
+    const { id: name, tuning } = CAR_SPECS[i]!;
     expect(drive.laps, name).toHaveLength(1);
     expect(drive.rescues, name).toBe(0);
     expect(drive.knocks, name).toBeLessThan(8);
-    expect(drive.widestSlide, name).toBeGreaterThan(10);
+    // A front-wheel-drive car only slides when its driver lifts off or pulls the handbrake.
+    if (!("rearDrive" in tuning && tuning.rearDrive === 0)) expect(drive.widestSlide, name).toBeGreaterThan(10);
   });
 });
 
@@ -90,6 +98,19 @@ describe("in trouble", () => {
     });
     expect(rescues).toBe(0);
     expect(seconds).toBeLessThan(18);
+  });
+
+  test("goes round a car that has stopped right in front of it", () => {
+    const sim = new Simulation(level, [{ spec: carSpec("bruiser"), pose: track.pose(AT) }, { spec: carSpec("pocket"), pose: { ...track.pose(AT + 5.2), heading: track.pose(AT).heading + Math.PI / 2 } }]);
+    const field = new Field(sim, track, config(level, "clear", "hard"), [AVERAGE, AVERAGE]);
+    let step = 0;
+    for (; step < 20 / STEP && (field.progress[0]?.distance ?? 0) < AT + 60; step++) {
+      sim.step([field.drive(0, STEP), { throttle: 0, brake: 0, steer: 0, handbrake: true }]);
+      field.step(STEP);
+    }
+    expect(field.rescues).toBe(0);
+    expect(step * STEP).toBeLessThan(15);
+    sim.dispose();
   });
 
   test("is put back on the road after landing on its roof", () => {

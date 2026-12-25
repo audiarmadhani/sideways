@@ -46,6 +46,11 @@ const CAR_GROUPS = (CAR_BIT << 16) | EVERYTHING;
 const DEBRIS_CLEAR_OF_CARS = (0x0001 << 16) | (EVERYTHING & ~CAR_BIT);
 const DEBRIS_GROUPS = (0x0001 << 16) | EVERYTHING;
 
+/** A car that may not touch other cars still stands on the road and hits walls. */
+export function letTouch(car: Car, on: boolean): void {
+  for (const collider of car.shell) collider.setCollisionGroups(on ? CAR_GROUPS : (CAR_BIT << 16) | (EVERYTHING & ~CAR_BIT));
+}
+
 export interface Debris {
   readonly car: Car;
   readonly part: CarPart;
@@ -78,6 +83,8 @@ export class DamageModel {
   constructor(
     private readonly sim: Simulation,
     private readonly enabled: boolean,
+    /** Cars driven in another browser make noise and get dented here, but only their driver counts the damage. */
+    private readonly counts: (car: Car) => boolean = () => true,
   ) {
     for (const car of sim.cars) {
       for (const collider of car.shell) collider.setCollisionGroups(CAR_GROUPS);
@@ -107,11 +114,12 @@ export class DamageModel {
     for (const record of this.records.values()) {
       record.sinceReport += dt;
       for (const zone of ZONES) record.blow[zone] *= fade;
-      let hardest: Impact | null = null;
-      for (const impact of this.sim.impacts) {
-        if (impact.car !== record.car) continue;
-        if (this.enabled && !record.wear.wrecked) this.wearDown(record, impact, events);
-        if (impact.strength > (hardest?.strength ?? 0)) hardest = impact;
+      const impacts = this.sim.impacts.filter((impact) => impact.car === record.car);
+      const hardest = impacts.reduce<Impact | null>((most, impact) => (impact.strength > (most?.strength ?? 0) ? impact : most), null);
+      // Wedged between two things, a car can get the whole loss of speed reported by both. It only pays for it once.
+      const share = Math.min(1, (hardest?.change ?? 0) / impacts.reduce((sum, impact) => sum + impact.strength, 0));
+      for (const impact of impacts) {
+        if (this.enabled && !record.wear.wrecked && this.counts(record.car)) this.wearDown(record, impact, impact.strength * share, events);
       }
       if (hardest && this.worthReporting(record, hardest.strength)) events.push({ kind: "impact", impact: hardest });
     }
@@ -136,6 +144,28 @@ export class DamageModel {
     this.applyWear(car, wear);
   }
 
+  /** Takes over the damage another car's driver has counted. Returns true if the car is as new again. */
+  impose(car: Car, { total, zones, lost, wrecked }: DamageState): { readonly renewed: boolean; readonly events: GameEvent[] } {
+    const { wear } = this.record(car);
+    // Damage only goes down when a car is as new. It may have had another knock before we heard of it.
+    // What we counted ourselves, before someone else took the car over, is not rounded like the news is.
+    const renewed = total < wear.total - 0.01;
+    if (renewed) this.repair(car);
+    const events: GameEvent[] = [];
+    if (wrecked && !wear.wrecked) events.push({ kind: "wrecked", car });
+    wear.total = total;
+    wear.wrecked = wrecked;
+    Object.assign(wear.zones, zones);
+    for (const part of CAR_PARTS) {
+      if (!lost.has(part) || wear.lost.has(part)) continue;
+      wear.lost.add(part);
+      this.breakOff(car, part, new Vector3());
+      events.push({ kind: "partLost", car, part });
+    }
+    this.applyWear(car, wear);
+    return { renewed, events };
+  }
+
   dispose(): void {
     for (const item of [...this.loose]) this.discard(item);
     this.records.clear();
@@ -147,11 +177,11 @@ export class DamageModel {
     return found;
   }
 
-  private wearDown(record: CarRecord, impact: Impact, events: GameEvent[]): void {
+  private wearDown(record: CarRecord, impact: Impact, strength: number, events: GameEvent[]): void {
     const { car, wear, blow } = record;
     const shares = zoneShares(impact);
     for (const zone of ZONES) {
-      const added = impact.strength * shares[zone];
+      const added = strength * shares[zone];
       if (added === 0) continue;
       const before = blow[zone];
       blow[zone] += added;

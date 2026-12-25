@@ -3,6 +3,8 @@ import { createPalette, type Palette, SLOT_INDEX, SLOTS } from "./slots";
 
 export interface CarMaterial {
   readonly material: MeshStandardMaterial;
+  /** The same for the wheels, which are instances. A material that serves both has its program looked up again at every change. */
+  readonly wheels: MeshStandardMaterial;
   readonly palette: Palette;
   /** 0 to 1: soot and dirt over everything. */
   readonly soot: IUniform<number>;
@@ -138,21 +140,24 @@ if (uFill > 0.0) {
 export function createCarMaterial(colour: string): CarMaterial {
   const palette = createPalette(colour);
   const soot = { value: 0 }, cracks = { value: 0 }, fill = { value: 0 };
-  const material = new MeshStandardMaterial();
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      uColours: { value: palette.colours }, uGlows: { value: palette.glows }, uFinishes: { value: palette.finishes },
-      uSoot: soot, uCracks: cracks, uFill: fill,
-    });
-    shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace("#include <begin_vertex>", VERTEX_BODY);
-    shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader
-      .replace("#include <color_fragment>", FRAGMENT_COLOUR)
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = finish.x;")
-      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = finish.y;")
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vGlow;")
-      .replace("#include <lights_fragment_end>", FRAGMENT_REFLECTION);
+  const build = () => {
+    const material = new MeshStandardMaterial();
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, {
+        uColours: { value: palette.colours }, uGlows: { value: palette.glows }, uFinishes: { value: palette.finishes },
+        uSoot: soot, uCracks: cracks, uFill: fill,
+      });
+      shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace("#include <begin_vertex>", VERTEX_BODY);
+      shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader
+        .replace("#include <color_fragment>", FRAGMENT_COLOUR)
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = finish.x;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = finish.y;")
+        .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vGlow;")
+        .replace("#include <lights_fragment_end>", FRAGMENT_REFLECTION);
+    };
+    // All cars share one compiled program; only the uniforms differ.
+    material.customProgramCacheKey = () => "sideways-car";
+    return material;
   };
-  // All cars share one compiled program; only the uniforms differ.
-  material.customProgramCacheKey = () => "sideways-car";
-  return { material, palette, soot, cracks, fill };
+  return { material: build(), wheels: build(), palette, soot, cracks, fill };
 }

@@ -57,6 +57,7 @@ export function createEffects(scene: Scene, level: Level, conditions: Conditions
         case "delivery":
         case "heat":
         case "busted":
+        case "timeUp":
           return;
         default: {
           const unknown: never = event;

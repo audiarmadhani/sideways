@@ -45,7 +45,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .slab-body { position: relative; display: flex; flex-direction: column; height: 100%; padding: 2.6rem 0 2.4rem 3.4rem; overflow: hidden auto; scrollbar-width: none; }
 
 .menu-slab { width: 54rem; }
-.menu-slab .slab-body { width: 61rem; padding-right: 6rem; justify-content: space-between; gap: 1rem; }
+.menu-slab .slab-body { width: 61rem; padding-right: 6rem; justify-content: space-between; gap: 0.8rem; }
 .menu-slab h1 { flex: none; line-height: 0; }
 .menu-slab .wordmark { width: 26rem; margin-left: -0.6rem; }
 
@@ -53,7 +53,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .side-slab .slab-body, .wide-slab .slab-body { gap: 2.4rem; justify-content: center; }
 .side-slab .slab-body { width: 41rem; }
 .wide-slab { width: 60rem; }
-.wide-slab .slab-body { width: 60rem; gap: 2rem; }
+.wide-slab .slab-body { width: 60rem; gap: 2rem; padding-top: 9rem; }
 .side-slab .wordmark, .wide-slab .wordmark { position: absolute; top: 2.6rem; left: 2.8rem; width: 22rem; }
 
 .headline { font: italic 800 5.4rem/0.95 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
@@ -112,7 +112,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 
 .options { flex: none; display: flex; flex-direction: column; }
 .cycler {
-  position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr auto 2.4rem 9.5rem 2.4rem; align-items: center;
+  position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr auto 2.4rem 10.8rem 2.4rem; align-items: center;
   height: 3rem; margin-left: -1.4rem; padding: 0 0.6rem 0 1.4rem; outline: none; cursor: pointer;
 }
 .cycler::before { content: ""; position: absolute; inset: 0.1rem 0; z-index: -1; transform: skewX(var(--lean)); }
@@ -249,16 +249,17 @@ kbd { display: inline-block; min-width: 2.5rem; margin-right: 0.4rem; padding: 0
 .big-place { position: relative; isolation: isolate; display: flex; padding: 0.2rem 2rem 0.4rem; font: italic 900 9rem/0.95 var(--display); color: var(--ink); }
 .big-place::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--red); transform: skewX(var(--lean)); }
 .big-place sup { margin-top: 1rem; font-size: 3rem; line-height: 1; }
-.haul { display: flex; align-items: center; gap: 2rem; }
+.haul { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
 .haul b { font: italic 900 10rem/0.9 var(--display); color: var(--ochre); }
-.new-best { padding: 0.5rem 1.4rem; background: var(--red); color: var(--ink); font: italic 800 2.4rem/1 var(--display); transform: rotate(-6deg); }
+.new-best { white-space: nowrap; padding: 0.5rem 1.4rem; background: var(--red); color: var(--ink); font: italic 800 2.4rem/1 var(--display); transform: rotate(-6deg); }
 .facts { display: flex; gap: 5rem; }
 .facts dt { color: var(--sand); }
 .facts dd { font: italic 800 3.2rem/1.1 var(--display); }
 
 /* Dashboard ------------------------------------------------------------------------------------- */
 
-.hud { position: absolute; inset: 0; font-family: var(--display); font-style: italic; font-weight: 700; }
+/* Its own layer, or the player's row in the standings would show through the loading screen. */
+.hud { position: absolute; inset: 0; isolation: isolate; font-family: var(--display); font-style: italic; font-weight: 700; }
 .corner { position: absolute; display: flex; flex-direction: column; }
 .top-left { top: 2.2rem; left: 2.8rem; gap: 1.2rem; align-items: flex-start; }
 .top-right { top: 2.2rem; right: 2.8rem; align-items: flex-end; }
@@ -284,14 +285,16 @@ kbd { display: inline-block; min-width: 2.5rem; margin-right: 0.4rem; padding: 0
 .standings li { position: absolute; inset: 0 0 auto; height: 2.25rem; display: grid; grid-template-columns: 2rem 1.5rem 1fr auto; align-items: center; padding: 0 1.1rem 0 0.9rem; font-size: 1.6rem; line-height: 1; transition: transform 0.16s var(--out); }
 .standings .rank { color: var(--sand); }
 .standings .chip { height: 1.4rem; width: 0.7rem; }
-.standings .name { overflow: hidden; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.standings .name { margin-right: 0.6rem; overflow: hidden; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .standings .gap { font-weight: 600; color: var(--sand); }
 .standings li.you { color: var(--ink); z-index: 1; }
 .standings li.you::before { background: var(--cream); }
 .standings li.you :is(.rank, .gap) { color: var(--ink); }
 
-.pause-button { position: relative; pointer-events: auto; width: 2.6rem; height: 2.6rem; margin-bottom: 0.8rem !important; display: grid !important; place-items: center; background: var(--plate) !important; transform: skewX(var(--lean)); }
+.pause-button { position: relative; pointer-events: auto; height: 2.6rem; margin-bottom: 0.8rem !important; padding: 0 0.9rem !important; display: flex !important; align-items: center; gap: 0.7rem; background: var(--plate) !important; transform: skewX(var(--lean)); }
 .pause-button svg { width: 1.1rem; height: 1.1rem; fill: var(--cream); }
+.pause-button span { font-size: 1.6rem; line-height: 1; color: var(--sand); }
+.pause-button:hover span { color: var(--cream); }
 .pause-button:hover { background: var(--red) !important; }
 .times { min-width: 20rem; padding: 0.8rem 2rem 1rem; }
 .lap-time { display: block; font-size: 4.6rem; font-weight: 800; line-height: 1; }
@@ -368,7 +371,8 @@ kbd { display: inline-block; min-width: 2.5rem; margin-right: 0.4rem; padding: 0
 .drift-live { --tone: var(--cream); }
 .drift-live[data-tier="2"] { --tone: var(--ochre); }
 .drift-live:is([data-tier="3"], [data-tier="4"]) { --tone: #ff6243; }
-.combo { min-width: 17rem; }
+/* Room for five digits, or the gauge would jump aside at 10,000. */
+.combo { min-width: 24.5rem; }
 .combo-grow { transform-origin: 0 100%; transition: transform 0.12s linear; }
 .combo-value { display: block; font-size: 6.6rem; font-weight: 900; line-height: 1; color: var(--tone); transform-origin: 0 80%; }
 .remark { display: block; height: 2.4rem; font-size: 2.2rem; line-height: 1.1; white-space: nowrap; -webkit-text-stroke-width: 0.6rem; }
@@ -381,6 +385,9 @@ kbd { display: inline-block; min-width: 2.5rem; margin-right: 0.4rem; padding: 0
 .countdown.now { color: var(--red); }
 .banner { display: flex; align-items: center; gap: 1.2rem; padding: 0.6rem 2.4rem 0.7rem; font-size: 3rem; font-weight: 800; line-height: 1.1; white-space: nowrap; }
 .banner svg { width: 3rem; height: 3rem; }
+.lesson { gap: 0.8rem; font-size: 2.3rem; }
+.lesson kbd { margin-right: 0; }
+.lesson span:not(:last-child) { margin-right: 1rem; }
 .banner.wrong { color: var(--ink); animation: nag 0.7s steps(1) infinite; }
 .banner.wrong::before { background: var(--red); }
 @keyframes nag { 65% { opacity: 0.25; } }
@@ -409,6 +416,76 @@ kbd { display: inline-block; min-width: 2.5rem; margin-right: 0.4rem; padding: 0
 .busted span { -webkit-text-stroke: 0.6rem var(--ink); paint-order: stroke fill; color: #ff6243; }
 .busted-bar { width: 22rem; height: 1.7rem; padding: 0.35rem; background: var(--ink); transform: skewX(var(--lean)); }
 .busted-bar i { display: block; height: 100%; background: var(--red); transform-origin: 0 50%; }
+
+/* Racing other people ------------------------------------------------------------------------------- */
+
+.menu-slab .online-button { position: relative; isolation: isolate; flex: none; display: flex; align-items: baseline; gap: 1.4rem; width: 48rem; padding: 0.6rem 2.4rem 0.7rem; font: italic 700 2.2rem/1.15 var(--display); }
+.online-button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ink-2); transform: skewX(var(--lean)); }
+.online-button small { flex: 1; font: 500 1.4rem/1 var(--text); color: var(--sand); }
+.online-button .arrow { align-self: center; }
+.online-button:hover::before { background: var(--ink-3); }
+.online-button:focus { color: var(--ink); }
+.online-button:focus::before { background: var(--cream); }
+.online-button:focus small { color: var(--ink); }
+
+.ui button:disabled { opacity: 0.4; cursor: default; }
+.ui .field { width: 24rem; height: 4.2rem; padding: 0 1.4rem; border: 0; border-radius: 0; outline: none; background: var(--ink-2); color: var(--cream); font: italic 700 2.2rem/1 var(--display); user-select: text; }
+.ui .field:hover { background: var(--ink-3); }
+.ui .field:focus { background: var(--cream); color: var(--ink); }
+.ui .field.code { width: 13rem; text-transform: uppercase; letter-spacing: 0.12em; }
+.online .slab-body { gap: 1.7rem; }
+.form-row { display: flex; align-items: center; gap: 1.4rem; }
+.form-row > span { width: 12rem; font-weight: 500; }
+.form-row .side-button { flex: none; width: 10rem; height: 4.2rem; }
+.problem { min-height: 1.35em; color: var(--ochre); }
+.quiet { color: var(--sand); }
+.small-head { margin-bottom: 0.6rem !important; font: italic 700 2rem/1.1 var(--display); }
+.rooms { display: flex; flex-direction: column; gap: 0.4rem; width: 52rem; max-height: 17rem; overflow: hidden auto; scrollbar-width: thin; }
+.ui .room { display: grid; grid-template-columns: 1.1fr 1.4fr 9rem 4rem; align-items: center; min-height: 3.4rem; padding: 0 1.4rem; background: var(--ink-2); }
+.room b { padding-right: 0.8rem; font: italic 700 1.9rem/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room .count { text-align: right; }
+.ui .room:hover { background: var(--ink-3); }
+.ui .room:focus { background: var(--cream); color: var(--ink); }
+
+.lobby .slab-body { justify-content: flex-start; gap: 1.4rem; }
+.lobby-head { flex: none; display: flex; align-items: center; gap: 2rem; width: 48rem; }
+.menu-slab.lobby .wordmark { width: 17rem; }
+.room-code { flex: 1; display: flex; align-items: baseline; justify-content: flex-end; gap: 0.9rem; }
+.room-code span { color: var(--sand); }
+.room-code b { font: italic 800 4rem/1 var(--display); letter-spacing: 0.06em; user-select: text; }
+.lobby-head .copy { flex: none; width: 11rem; height: 3.6rem; }
+.status { flex: none; margin: 0 !important; }
+.people { flex: none; width: 48rem; min-height: 9.6rem; margin: 0; padding: 0; list-style: none; }
+.people li { display: grid; grid-template-columns: 2rem 1.2fr 1fr 1fr 6.4rem; align-items: center; height: 2.7rem; border-bottom: 0.1rem solid var(--ink-3); }
+.people b { padding-right: 0.8rem; font: italic 700 1.9rem/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people span { color: var(--sand); }
+.ui .remove { text-align: right; font-size: 1.3rem; color: var(--sand); }
+.ui .remove:hover, .ui .remove:hover span { color: var(--red); }
+.ui .remove:focus { background: var(--cream); }
+.ui .remove:focus span { color: var(--ink); }
+.options.fixed .nudge, .options.fixed .pips { visibility: hidden; }
+.lobby .go { margin-top: auto; }
+.lobby .go-side:first-child, .lobby .start[hidden] + .go-side { flex-direction: row; width: 26rem; height: 4.4rem; }
+.lobby-car { grid-template-columns: 1fr; width: 42rem; gap: 0.8rem; padding: 1.6rem 3rem 1.8rem; }
+.lobby-car .options { margin-left: 0; }
+.lobby-car .car-line { min-height: 0; margin: 0 !important; }
+
+.last-call .task { white-space: nowrap; }
+.result-body { display: contents; }
+.tags { position: absolute; inset: 0; overflow: hidden; }
+.tag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.tag span { position: absolute; bottom: 0; left: 0; transform: translateX(-50%); padding: 0.15rem 0.9rem 0.25rem; white-space: nowrap; font-size: 1.6rem; line-height: 1.15; background: var(--plate); border-bottom: 0.3rem solid var(--dot, var(--cream)); }
+.tag.away { opacity: 0.45; }
+
+/* Phones and tablets ------------------------------------------------------------------------------- */
+
+/* A rem is tiny on a phone, so the text has a size of its own. */
+.touch-note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: max(1.8rem, 16px); padding: 24px max(3.4rem, calc(50% - 270px)); overflow: hidden auto; pointer-events: auto; background: var(--ink); }
+.touch-note .wordmark { flex: none; margin-left: -0.5rem; width: max(26rem, 170px); }
+.touch-note .headline { font-size: max(5.4rem, 40px); }
+.touch-note p { max-width: 34em; font-size: max(1.8rem, 17px); line-height: 1.45; text-wrap: pretty; color: var(--sand); }
+.touch-note .item { flex: none; margin-left: -1.4rem; font-size: max(3rem, 26px) !important; color: var(--ink); }
+.touch-note .item::before { background: var(--red); }
 
 /* Loading ----------------------------------------------------------------------------------------- */
 
@@ -442,7 +519,7 @@ kbd { display: inline-block; min-width: 2.5rem; margin-right: 0.4rem; padding: 0
   .slab-body { width: 100%; padding: 2.4rem 3rem; }
   .menu { overflow: hidden auto; pointer-events: auto; background: var(--ink); scrollbar-width: none; }
   .menu .slab { position: relative; height: auto; }
-  .menu .slab-body { height: auto; gap: 1.8rem; }
+  .menu .slab-body { height: auto; gap: 1.7rem; }
   .go { width: 100%; }
   .tracks, .part-rows { margin-right: 0; }
   .car-plate { position: relative; right: auto; bottom: auto; width: auto; margin: 1.6rem 1rem 2rem; }
@@ -450,8 +527,14 @@ kbd { display: inline-block; min-width: 2.5rem; margin-right: 0.4rem; padding: 0
   .side-slab .wordmark, .wide-slab .wordmark { position: static; }
   .slab table { width: 100%; }
   .top-middle { top: 14rem; }
+  .hud[data-mode="trial"] .top-middle { top: 19.5rem; }
+  /* Between the standings, which reach the middle of a narrow window, and the car. */
+  .countdown { top: 37rem; font-size: 11rem; -webkit-text-stroke-width: 1.4rem; }
   .hud[data-mode="race"] .top-middle { top: 20rem; left: auto; right: 2.8rem; width: 32rem; align-items: flex-end; }
   .hud[data-mode="race"] .toasts { align-items: flex-end; }
+  .hud[data-mode="race"] .lesson { margin-top: 12rem; }
+  .hud[data-mode="race"] .last-call { margin-top: 12rem; }
+  .hud[data-mode="race"] .last-call:not([hidden]) ~ .lesson { margin-top: 0; }
   .bottom-middle { bottom: 23rem; }
-  .corner.bottom-left { gap: 1.2rem; }
+  .corner.bottom-left { gap: 0.7rem; }
 }

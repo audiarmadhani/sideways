@@ -7,8 +7,24 @@ A top-down 3D drift racer that runs in the browser: three.js for rendering, Rapi
     npm test        # headless physics and rules tests
     npm run build   # type check and production build
     npm run sweep   # AI lap times for every car and track, slow
+    npm run server  # the race server for online races, next to npm run dev
 
-Four modes: race against up to seven AI cars, time trial against your own ghost, police getaway, and practice on a test pad.
+Four modes: race against up to seven AI cars, time trial against your own ghost, police getaway, and practice on a test pad. It needs a keyboard or a gamepad; phones get a message that says so.
+
+Difficulty changes the AI cars (`SKILL` in `src/sim/ai/personality.ts`) and the getaway (`CHALLENGES` in `src/sim/getaway/rules.ts`). On easy and medium, rivals wait a little for a player who falls behind.
+
+## Racing online
+
+Up to eight people race in a room, joined by link, by code, or from the list of open rooms. AI cars can fill the empty places. Online races have no slow motion, and pausing doesn't stop the others.
+
+Every browser simulates all the cars. Each player's own car is decided by their own browser, and the AI cars by one player's browser, which hands them over if that player leaves. The race server only keeps the rooms and passes messages on, so it does not stop cheating.
+
+- `server`: the race server, a Cloudflare Worker with one Durable Object per room. `npm run server` starts it on this computer, and the dev server passes `/api` on to it. `npm run server:check` plays through the life of a room and takes another address as an argument. `npm run server:deploy` puts it online.
+- `src/net`: the messages, the shared clock and keeping other people's cars in step. Raise `PROTOCOL` in `protocol.ts` when messages change. A room only takes people with the same build of the game.
+- When messages change, put the server online first and the website right after. The new server copes with old pages, but a new page can't end a race on an old server.
+- The server has no address of its own. The website it runs on passes `api/` requests to it.
+
+On a very busy computer the local server can fall seconds behind. The one online doesn't.
 
 ## Controls
 
@@ -20,7 +36,7 @@ Four modes: race against up to seven AI cars, time trial against your own ghost,
 | Put the car back on the road | R | Y |
 | Camera | C | Select |
 | Pause | Esc or P | Start |
-| Restart | Enter | |
+| Start again (time trial, practice) | Enter | |
 | Tuning panel | T | |
 | Physics outlines | F | |
 

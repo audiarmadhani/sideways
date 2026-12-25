@@ -2,7 +2,7 @@ import { STOCK } from "../src/sim/parts";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { Vector3 } from "three";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
-import type { GameEvent, SessionConfig } from "../src/game/contracts";
+import { DIFFICULTIES, type GameEvent, type SessionConfig } from "../src/game/contracts";
 import { type Car, type CarInput, IDLE } from "../src/sim/car";
 import { carSpec, tuningFor } from "../src/sim/carSpecs";
 import { DamageModel } from "../src/sim/damage";
@@ -12,7 +12,7 @@ import { layoutKey } from "../src/sim/race/layout";
 import { nextJob } from "../src/sim/getaway/jobs";
 import { Police } from "../src/sim/getaway/police";
 import { crossesRampBack, RoadFollower, roadGap } from "../src/sim/getaway/road";
-import { deliveryCash, HEAT, heatAt, heatLevel, JOB, jobTime } from "../src/sim/getaway/rules";
+import { CHALLENGES, deliveryCash, HEAT, heatAt, heatLevel, JOB, jobTime, POLICE_POOL, topUp } from "../src/sim/getaway/rules";
 import { type Level, playground } from "../src/sim/level";
 import { seeded } from "../src/sim/random";
 import { Simulation, STEP } from "../src/sim/simulation";
@@ -24,6 +24,7 @@ import { ScriptedDriver } from "./getawayDriver";
 beforeAll(() => RAPIER.init());
 afterEach(() => vi.unstubAllGlobals());
 
+const { medium } = CHALLENGES;
 const levels = new Map<TrackId, Level>(TRACKS.map((def) => [def.id, trackLevel(def)]));
 
 function start(id: TrackId, seed: number) {
@@ -61,40 +62,44 @@ const at = (body: RAPIER.RigidBody) => new Vector3().copy(body.translation());
 
 describe.each(TRACKS.map((t) => t.id))("on %s", (id) => {
   test("a decent driver delivers while the police behave", () => {
-    const { track, sim, mode, events, run, driver, dispose } = start(id, 1);
-    const police = sim.cars.slice(1).map((car) => ({ car, active: false, still: 0 }));
-    expect(police).toHaveLength(6);
-    expect(police.every(({ car }) => !car.active)).toBe(true);
+    // Now and then a run stays clear of them for two minutes, so they get three to show themselves.
     let nearest = Infinity;
-    const delivered = () => events.some((e) => e.kind === "delivery");
-    run(130, () => driver.input(), () => {
-      const player = at(sim.player.body);
-      const chasing = mode.sirens();
-      for (const cop of police) {
-        const { car } = cop;
-        if (!car.active) {
-          cop.active = false;
-          continue;
+    for (const seed of [1, 2, 3]) {
+      const { track, sim, mode, events, run, driver, dispose } = start(id, seed);
+      const police = sim.cars.slice(1).map((car) => ({ car, active: false, still: 0 }));
+      expect(police).toHaveLength(6);
+      expect(police.every(({ car }) => !car.active)).toBe(true);
+      const delivered = () => events.some((e) => e.kind === "delivery");
+      run(130, () => driver.input(), () => {
+        const player = at(sim.player.body);
+        const chasing = mode.sirens();
+        for (const cop of police) {
+          const { car } = cop;
+          if (!car.active) {
+            cop.active = false;
+            continue;
+          }
+          const p = at(car.body);
+          const distance = p.distanceTo(player);
+          expect(Number.isFinite(distance)).toBe(true);
+          if (!cop.active) {
+            cop.active = true;
+            cop.still = 0;
+            expect(distance, "spawns out of sight").toBeGreaterThan(70);
+          }
+          if (!chasing.includes(car)) continue;
+          nearest = Math.min(nearest, distance);
+          cop.still = car.speed < 1 && distance > 25 && !parked(sim, car) ? cop.still + STEP : 0;
+          expect(cop.still, "seconds stuck").toBeLessThan(6);
+          const { lateral, sample } = track.locate(p);
+          expect(Math.abs(lateral), "on the road, or near it where nothing holds a car").toBeLessThan(sample.halfWidth + strayOf(track.def) + 0.8);
         }
-        const p = at(car.body);
-        const distance = p.distanceTo(player);
-        expect(Number.isFinite(distance)).toBe(true);
-        if (!cop.active) {
-          cop.active = true;
-          cop.still = 0;
-          expect(distance, "spawns out of sight").toBeGreaterThan(70);
-        }
-        if (!chasing.includes(car)) continue;
-        nearest = Math.min(nearest, distance);
-        cop.still = car.speed < 1 && distance > 25 && !parked(sim, car) ? cop.still + STEP : 0;
-        expect(cop.still, "seconds stuck").toBeLessThan(6);
-        const { lateral, sample } = track.locate(p);
-        expect(Math.abs(lateral), "on the road, or near it where nothing holds a car").toBeLessThan(sample.halfWidth + strayOf(track.def) + 0.8);
-      }
-    }, () => delivered() && nearest < 10);
-    expect(delivered()).toBe(true);
+      }, () => delivered() && nearest < 10);
+      expect(delivered()).toBe(true);
+      dispose();
+      if (nearest < 10) break;
+    }
     expect(nearest, "police catch up").toBeLessThan(10);
-    dispose();
   });
 
   test("a player who stops after the pickup is arrested", () => {
@@ -113,17 +118,20 @@ describe.each(TRACKS.map((t) => t.id))("on %s", (id) => {
     dispose();
   });
 
-  test("stops are on calm road, at a sensible distance, and never past the back of a ramp", () => {
+  test("from anywhere, stops are on calm road, at a sensible distance, and never past the back of a ramp", () => {
     const track = levels.get(id)!.track!;
     const random = seeded(5);
-    for (let i = 0; i < 200; i++) {
-      const from = random() * track.length;
-      const { pickup, dropoff, metres } = nextJob(track, from, random() < 0.5 ? 1 : -1, random);
+    for (let i = 0; i < track.samples.length * 2; i++) {
+      const from = Math.floor(i / 2) * track.spacing;
+      const { pickup, dropoff, metres } = nextJob(track, from, i % 2 === 0 ? 1 : -1, random);
       for (const [a, b, [least, most]] of [[from, pickup.s, JOB.pickup], [pickup.s, dropoff.s, JOB.dropoff]] as const) {
         const gap = roadGap(track, a, b);
         expect(Math.abs(gap)).toBeGreaterThan(track.length * least - 5);
         expect(Math.abs(gap)).toBeLessThan(track.length * most + 5);
         expect(crossesRampBack(track, a, gap)).toBe(false);
+        const { lift, curvature } = track.atDistance(b);
+        expect(lift).toBe(0);
+        expect(Math.abs(curvature)).toBeLessThan(0.02);
       }
       expect(metres).toBeGreaterThan(track.length * 0.3);
       const { lateral, height, sample } = track.locate(dropoff.position);
@@ -142,9 +150,13 @@ function parked(sim: Simulation, car: Car): boolean {
 
 describe("the end of a run", () => {
   test("nobody bothers a player before the first pickup, but the clock runs out", () => {
-    const { mode, run, sim, dispose } = start("docks", 2);
-    run(120, () => IDLE, () => expect(mode.sirens()).toHaveLength(0));
+    const { mode, events, run, sim, dispose } = start("docks", 2);
+    run(120, () => IDLE, () => {
+      expect(mode.sirens()).toHaveLength(0);
+      expect(mode.hud().getaway!.heat).toBe(0);
+    });
     expect(mode.results()).toMatchObject({ reason: "time", cash: 0 });
+    expect(events.at(-1)).toEqual({ kind: "timeUp" });
     expect(sim.cars.slice(1).some((car) => car.active)).toBe(false);
     dispose();
   });
@@ -205,7 +217,7 @@ describe("police", () => {
       sim.player.body.setLinvel(track.atDistance(s).forward.clone().multiplyScalar(speed), true);
       sim.step([IDLE, ...police.inputs]);
       player.update();
-      police.update(STEP, heatLevel(stars), 1);
+      police.update(STEP, heatLevel(stars, medium), 1);
     };
     return { ...base, player, police, joined, slide };
   }
@@ -257,6 +269,53 @@ describe("police", () => {
     dispose();
   });
 
+  test("two police cars coming up behind a stopped player hem it in without pushing it down the road", () => {
+    const { sim, track, player, police, slide, dispose } = patrol("docks");
+    for (let t = 0; t < 40 && police.chasing.length < 2; t += STEP) slide(6 + t * 16, 16, 2);
+    const [far, near] = police.chasing;
+    const s = 60;
+    for (const [car, back] of [[sim.player, 0], [near!, 9], [far!, 16]] as const) {
+      const { position, heading } = track.pose(s - back, 0, 0.55);
+      car.place(position, heading);
+    }
+    const stopped = at(sim.player.body);
+    let held = 0;
+    for (let t = 0; t < 10; t += STEP) {
+      sim.step([{ ...IDLE, handbrake: true }, ...police.inputs]);
+      player.update();
+      police.update(STEP, heatLevel(2, medium), 1);
+      if (police.countWithin(6.5) > 0 && sim.player.speed < 1.8) held += STEP;
+    }
+    expect(at(sim.player.body).distanceTo(stopped)).toBeLessThan(15);
+    expect(held).toBeGreaterThan(3);
+    dispose();
+  });
+
+  test("a police car wedged against a player who wants to drive on makes room", () => {
+    const { sim, track, player, police, slide, dispose } = patrol("docks");
+    for (let t = 0; t < 40 && police.chasing.length < 1; t += STEP) slide(6 + t * 16, 16, 1);
+    const [cop] = police.chasing;
+    const sample = track.atDistance(60);
+    const edge = sample.halfWidth + track.def.runoff;
+    // Nose to the wall, with the police car flush against the door.
+    const { heading } = track.pose(60);
+    const nose = track.point(sample, edge - 2.6, 0.55);
+    sim.player.place(nose, heading - Math.PI * 0.4);
+    cop!.place(nose.clone().addScaledVector(sample.forward, -2.2), heading - Math.PI * 0.4);
+    cop!.body.setLinvel(sample.forward.clone().multiplyScalar(4), true);
+    let free = Infinity;
+    for (let t = 0; t < 12 && free === Infinity; t += STEP) {
+      // Rocks back and forth like anyone who is stuck.
+      const back = t % 3 < 1.5;
+      sim.step([{ ...IDLE, throttle: back ? 0 : 1, brake: back ? 1 : 0, steer: back ? -1 : 1 }, ...police.inputs]);
+      player.update();
+      police.update(STEP, heatLevel(1, medium), 1);
+      if (at(cop!.body).distanceTo(at(sim.player.body)) > 6.5) free = t;
+    }
+    expect(free).toBeLessThan(5);
+    dispose();
+  });
+
   test("numbers never exceed the heat level, and lost cars come back fresh", () => {
     const { police, joined, slide, dispose } = patrol("coral");
     for (const [i, level] of HEAT.entries()) {
@@ -283,11 +342,35 @@ describe("rules", () => {
   });
 
   test("speed, heat and distance pay off", () => {
-    expect(deliveryCash(30, 1)).toBeGreaterThan(deliveryCash(10, 1));
-    expect(deliveryCash(30, 4)).toBeGreaterThan(deliveryCash(30, 1));
-    expect(jobTime(700, 0, 1)).toBeGreaterThan(jobTime(700, 6, 1));
-    expect(jobTime(700, 6, 0.6)).toBeGreaterThan(jobTime(700, 6, 1));
-    expect(jobTime(700, 6, 1)).toBeGreaterThan(jobTime(400, 6, 1));
+    expect(deliveryCash(30, 1, medium)).toBeGreaterThan(deliveryCash(10, 1, medium));
+    expect(deliveryCash(30, 4, medium)).toBeGreaterThan(deliveryCash(30, 1, medium));
+    expect(jobTime(700, 0, 1, medium)).toBeGreaterThan(jobTime(700, 6, 1, medium));
+    expect(jobTime(700, 6, 0.6, medium)).toBeGreaterThan(jobTime(700, 6, 1, medium));
+    expect(jobTime(700, 6, 1, medium)).toBeGreaterThan(jobTime(400, 6, 1, medium));
+  });
+
+  test("only so much time is saved for the next job", () => {
+    expect(topUp(10, 60, medium)).toBe(70);
+    expect(topUp(60, 60, medium)).toBe(60 + medium.saved);
+  });
+
+  test("every level gives less time and sharper police than the one before, and pays more", () => {
+    DIFFICULTIES.slice(1).forEach((id, i) => {
+      const harder = CHALLENGES[id];
+      const easier = CHALLENGES[DIFFICULTIES[i]!];
+      for (const deliveries of [0, 3, 12]) expect(jobTime(700, deliveries, 1, harder)).toBeLessThan(jobTime(700, deliveries, 1, easier));
+      expect(topUp(99, 60, harder)).toBeLessThan(topUp(99, 60, easier));
+      expect(deliveryCash(20, 2, harder)).toBeGreaterThan(deliveryCash(20, 2, easier));
+      expect(harder.heat).toBeGreaterThan(easier.heat);
+      HEAT.forEach((_, star) => {
+        const [hard, soft] = [heatLevel(star + 1, harder), heatLevel(star + 1, easier)];
+        expect(hard.cops).toBeGreaterThanOrEqual(soft.cops);
+        expect(hard.cops).toBeLessThanOrEqual(POLICE_POOL);
+        expect(hard.nerve).toBeGreaterThan(soft.nerve);
+        expect(hard.bust).toBeLessThan(soft.bust);
+      });
+    });
+    HEAT.forEach((level, star) => expect(heatLevel(star + 1, medium)).toEqual(level));
   });
 
   test("a getaway needs a road", () => {

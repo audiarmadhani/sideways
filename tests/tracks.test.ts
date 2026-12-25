@@ -86,6 +86,17 @@ describe.each(TRACKS.map((def) => [def.id, trackLevel(def)] as const))("%s", (_i
     expect(walled).toBeGreaterThan(track.samples.length * 2 * 0.95);
   });
 
+  test("the walls of a circuit are as high above the road on the outside of a banked corner as anywhere", () => {
+    if (track.def.style === "rally") return;
+    for (const { points, side } of level.barriers) {
+      for (const p of points) {
+        const { sample } = track.locate(p);
+        const edge = track.point(sample, side * (sample.halfWidth + track.def.runoff));
+        expect(Math.abs(p.y - edge.y + sample.lift), `at ${sample.s.toFixed(0)} m`).toBeLessThan(0.1);
+      }
+    }
+  });
+
   test("eight cars fit on the grid and settle on their wheels", () => {
     const spec = carSpec("pocket");
     const sim = new Simulation(level, Array.from({ length: 8 }, (_, i) => ({ spec, pose: track.gridSlot(i) })));

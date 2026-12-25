@@ -25,6 +25,7 @@ export class Showroom {
     this.sim = new Simulation(parkingSpot(stage.level), [{ spec: carSpec(car), setup }], stage.conditions);
     for (let i = 0; i < 1 / STEP; i++) this.sim.step([IDLE]);
     this.actor = new CarActor(this.sim.player, colour, stage.scene);
+    stage.prepare();
   }
 
   /** Whether the car on show is already the right one. */

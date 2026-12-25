@@ -118,7 +118,10 @@ function buildBarriers(track: Track): Barrier[] {
   const n = samples.length;
   const out: Barrier[] = [];
   for (const side of SIDES) {
-    const placed = samples.map((s) => track.point(s, side * (s.halfWidth + def.runoff)).setY(s.position.y - s.lift));
+    const placed = samples.map((s) => {
+      const p = track.point(s, side * (s.halfWidth + def.runoff));
+      return p.setY(p.y - s.lift);
+    });
     const clear = placed.map((p) =>
       samples.every(
         (s) =>

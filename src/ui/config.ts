@@ -7,6 +7,7 @@ import { TRACKS } from "../sim/track/tracks";
 
 const CONFIG_KEY = "sideways.config";
 const SETTINGS_KEY = "sideways.settings";
+const NAME_KEY = "sideways.name";
 
 export const MAX_LAPS = 10;
 export const MAX_RIVALS = 7;
@@ -135,6 +136,13 @@ export function sameSetup(a: CarSetup, b: CarSetup): boolean {
 export function partsFitted(setup: CarSetup): number {
   return PART_KINDS.filter((kind) => setup[kind] !== STOCK[kind]).length;
 }
+
+/** What the player calls themselves online. */
+export function loadName(): string {
+  const name = readStored(NAME_KEY);
+  return typeof name === "string" ? name : "";
+}
+export const saveName = (name: string): void => writeStored(NAME_KEY, name);
 
 /** The player's last choices. */
 export const loadLastConfig = (): SessionConfig => parseConfig(readStored(CONFIG_KEY));

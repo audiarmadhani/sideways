@@ -116,6 +116,7 @@ varying float vWhole;
 varying vec3 vLamps;
 varying vec2 vPlace;
 varying float vAway;
+varying vec2 vAside;
 #include <fog_pars_vertex>
 ${Lamps.shader}
 
@@ -151,6 +152,8 @@ void main() {
   mvPosition.xyz *= 1.0 - min((radius * 0.75 + 0.25) * steep, reach * 0.5) / reach;
   gl_Position = projectionMatrix * mvPosition;
   vAway = -mvPosition.z;
+  vec3 car = (viewMatrix * vec4(player, 1.0)).xyz;
+  vAside = mvPosition.xy * car.z / mvPosition.z - car.xy;
 
   // What still reaches the ground, as it does from a low camera, fades out there.
   float worldY = cameraPosition.y + dot(viewMatrix[1].xyz, mvPosition.xyz);
@@ -166,8 +169,8 @@ void main() {
   // Low in the cloud, less light gets through. No two puffs are quite alike either.
   vTone = mix(0.72, 1.05, smoothstep(0.1, 1.8, p.y - place.x)) * (0.96 + 0.08 * fract(seed * 71.3));
   vAge = k;
-  // Smoke thins out around cars, most of all the player's own, which must never be lost in it.
-  float open = min(mix(0.3, 1.0, smoothstep(1.0, 4.5, distance(p, player))), mix(0.5, 1.0, max(look.w, smoothstep(0.8, 3.5, nearestCar(p)))));
+  // Smoke thins out around cars.
+  float open = mix(0.5, 1.0, max(look.w, smoothstep(0.8, 3.5, nearestCar(p))));
   // The same smoke over a longer stretch is thinner.
   open *= radius / (radius + place.w * 0.6);
   vWhole = smoothstep(0.2, 1.4, place.w);
@@ -191,6 +194,8 @@ varying float vWhole;
 varying vec3 vLamps;
 varying vec2 vPlace;
 varying float vAway;
+/** Metres right of and above the player's car on the screen. */
+varying vec2 vAside;
 uniform float time;
 #include <fog_pars_fragment>
 ${HAZE_GLSL}
@@ -204,6 +209,8 @@ void main() {
   float torn = smoothstep(0.02, 0.4, vAge) * (1.0 - 0.35 * vLook.a) * (1.0 - 0.5 * vWhole);
   float body = puff.b * mix(1.0, smoothstep(0.3, 0.72, wisps) * 1.5, torn);
   float alpha = body * vAlpha * smoothstep(0.0, 1.0, vHeight) * open;
+  // However many puffs lie on top of each other, the player's car must never be lost in them.
+  alpha *= mix(0.1, 1.0, max(vLook.a, smoothstep(1.0, 4.5, length(vAside))));
   if (alpha < 0.004) discard;
 
   vec2 bump = puff.rg * 2.0 - 1.0;

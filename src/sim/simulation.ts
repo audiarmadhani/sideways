@@ -31,6 +31,8 @@ export interface Impact {
   readonly thing: PropKind | ScatterKind | null;
   /** Speed the hit took off the car during this step, m/s. */
   readonly strength: number;
+  /** Speed the car lost during this step to everything it hit together, m/s. */
+  readonly change: number;
   readonly point: Vector3;
   /** Unit vector pushing the car away from what it hit. */
   readonly push: Vector3;
@@ -71,6 +73,8 @@ export class Simulation {
     const cars = entries.map(({ spec, setup = STOCK, tuning = setupTuning(spec, setup), pose = level.spawn }) => ({ spec, setup, tuning, pose }));
     this.world = new RAPIER.World({ x: 0, y: -(cars[0]?.tuning.gravity ?? 13), z: 0 });
     this.world.timestep = STEP;
+    // Looks through every body and collider after each step for pieces of torn soft bodies. There are none here.
+    this.world.mapNewSoftBodies = () => {};
 
     const surfaceOf = new Map<number, SurfaceMap>();
     for (const piece of level.pieces) {
@@ -165,7 +169,7 @@ export class Simulation {
         if (direction.dot(centre.sub(point)) < 0) direction.negate();
         const prop = this.propOf.get(theirs);
         const thing = prop ?? this.scatterOf.get(theirs) ?? null;
-        out.push({ car, against: other ? "car" : prop ? "prop" : "world", other, thing, strength, point, push: direction });
+        out.push({ car, against: other ? "car" : prop ? "prop" : "world", other, thing, strength, change, point, push: direction });
       }
     });
     return out;

@@ -23,6 +23,7 @@ const FIGURE_TEXT: Readonly<Record<FigureName, { readonly label: string; readonl
   weight: { label: "Weight", unit: "kg", digits: 0 },
   topSpeed: { label: "Top speed", unit: "km/h", digits: 0 },
   sprint: { label: "0 to 100", unit: "s", digits: 1 },
+  overtake: { label: "100 to 140", unit: "s", digits: 1 },
   braking: { label: "100 to 0", unit: "m", digits: 0 },
   grip: { label: "Grip", unit: "g", digits: 2 },
 };

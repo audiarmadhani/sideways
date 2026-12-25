@@ -1,10 +1,8 @@
 import { Color, DoubleSide, MeshDepthMaterial, MeshStandardMaterial, type Texture, Vector3, Vector4, type WebGLProgramParametersWithUniforms } from "three";
 import type { ThemeName } from "../../sim/track/definition";
 import type { Conditions } from "../../sim/surfaces";
+import { lampPools, POOLS } from "../world/lampPools";
 import { WIND, type WindUniforms, windUniforms } from "./wind";
-
-/** How many lamps can light the scenery at once. */
-export const POOLS = 8;
 
 /** Values every scenery material reads. Changing one here changes them all. */
 export interface Shared extends WindUniforms {
@@ -22,11 +20,16 @@ export interface Shared extends WindUniforms {
 
 export function createShared(theme: ThemeName, conditions: Conditions): Shared {
   const { weather, time } = conditions;
+  const snow = theme === "alpine" ? (weather === "snow" ? 1 : 0.8) : weather === "snow" ? 0.7 : 0;
+  // Snow in the last of the sun is bright enough already.
+  const lamps = time === "night" ? 1 : time === "sunset" ? (snow > 0 ? 0.35 : 0.6) : weather === "fog" ? 0.35 : 0;
+  // The ground reads these too.
+  lampPools.uPoolStrength.value = lamps ** 2;
   return {
     ...windUniforms(conditions),
-    uSnow: { value: theme === "alpine" ? (weather === "snow" ? 1 : 0.8) : weather === "snow" ? 0.7 : 0 },
-    uLamps: { value: time === "night" ? 1 : time === "sunset" ? 0.6 : weather === "fog" ? 0.35 : 0 },
-    uPools: { value: Array.from({ length: POOLS }, () => new Vector4()) },
+    uSnow: { value: snow },
+    uLamps: { value: lamps },
+    uPools: lampPools.uPools,
     uFocus: { value: new Vector3() },
     uAhead: { value: [new Vector3(), new Vector3()] },
     uEye: { value: new Vector3(0, 1e4, 0) },
@@ -234,6 +237,8 @@ export interface Finish {
   /** A picture for signs, lit from within after dark. */
   readonly map?: Texture;
   readonly roughness?: number;
+  /** Lies flat on the road, where the pools of lamplight drawn over it brighten it already. */
+  readonly flat?: boolean;
 }
 
 export interface Dress {
@@ -243,11 +248,11 @@ export interface Dress {
 }
 
 export function createDress(shared: Shared, finish: Finish = {}): Dress {
-  const { reach = 0, supple = 0, pose, map, roughness = 0.85 } = finish;
+  const { reach = 0, supple = 0, pose, map, roughness = 0.85, flat = false } = finish;
   const key = `scenery-${pose?.name ?? "plain"}`;
   const place = VERTEX_PLACE.replace("SCENERY_MOVE", pose?.move ?? "").replace("SCENERY_BLOW", pose ? "" : VERTEX_BLOW);
   const patchVertex = (shader: WebGLProgramParametersWithUniforms, fade = "") => {
-    Object.assign(shader.uniforms, shared, { uReach: { value: reach }, uSupple: { value: supple } });
+    Object.assign(shader.uniforms, shared, { uReach: { value: reach }, uSupple: { value: supple } }, flat ? { uLamps: { value: 0 } } : {});
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}\n${pose?.head ?? ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\n${pose?.bend ?? ""}`)

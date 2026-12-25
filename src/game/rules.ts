@@ -5,6 +5,8 @@ import { carSpec } from "../sim/carSpecs";
 import type { Level } from "../sim/level";
 import type { CarEntry, Simulation } from "../sim/simulation";
 import type { Tuning } from "../sim/tuning";
+import { lineupFor, type Ticket } from "../net/ticket";
+import { type Line, Together } from "../net/together";
 import type { ModeLogic, SessionConfig } from "./contracts";
 
 const POLICE_WHITE = "#f5f7fa";
@@ -28,10 +30,25 @@ export interface Play {
   /** Where to stop next, in a getaway. */
   marker(): Marker | null;
   sirens(): readonly Car[];
+  /** Set when some of the cars are driven in other browsers. */
+  readonly together: Together | null;
+}
+
+/** A race with the people in the same room. */
+export function rulesTogether(ticket: Ticket, level: Level, line: Line): Rules {
+  const lineup = lineupFor(ticket, level);
+  return {
+    entries: lineup.entries,
+    colours: lineup.drivers.map((d) => d.colour),
+    start: (sim) => {
+      const together = new Together(sim, ticket, lineup, line);
+      return { logic: together, together, marker: () => null, sirens: () => NOBODY };
+    },
+  };
 }
 
 export function rulesFor(config: SessionConfig, level: Level, tuning: Tuning): Rules {
-  const quiet = (logic: ModeLogic): Play => ({ logic, marker: () => null, sirens: () => NOBODY });
+  const quiet = (logic: ModeLogic): Play => ({ logic, marker: () => null, sirens: () => NOBODY, together: null });
   const alone = { entries: [{ spec: carSpec(config.car), setup: config.setup, tuning }], colours: [config.colour] };
   switch (config.mode) {
     case "race": {
@@ -49,7 +66,7 @@ export function rulesFor(config: SessionConfig, level: Level, tuning: Tuning): R
         colours: entries.map((_, i) => (i === 0 ? config.colour : POLICE_WHITE)),
         start: (sim, garage) => {
           const logic = createGetaway(sim, config, { onDelivery: () => garage.mendALittle(sim.player), onPoliceJoin: (car) => garage.renew(car) });
-          return { logic, marker: () => logic.marker(), sirens: () => logic.sirens() };
+          return { logic, marker: () => logic.marker(), sirens: () => logic.sirens(), together: null };
         },
       };
     }

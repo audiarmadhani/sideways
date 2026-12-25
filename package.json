@@ -5,10 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite --open",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server",
     "test": "vitest run tests --testTimeout 120000",
-    "sweep": "vitest run dev/ai-sweep.test.ts"
+    "sweep": "vitest run dev/ai-sweep.test.ts",
+    "server": "wrangler dev -c server/wrangler.jsonc --port 8917",
+    "server:check": "node server/check.mjs",
+    "server:deploy": "wrangler deploy -c server/wrangler.jsonc"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
@@ -16,10 +19,13 @@
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
+    "obscenity": "^0.4.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }

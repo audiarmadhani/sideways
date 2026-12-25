@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { clamp, smoothstep } from "../sim/random";
+import type { Terrain } from "../sim/track/terrain";
 
 export type CameraMode = "overhead" | "low" | "chase";
 const MODES: readonly CameraMode[] = ["overhead", "low", "chase"];
@@ -17,9 +18,9 @@ const LOOK_AHEAD = 0.27;
 const LONGEST_LEAD = 9;
 /**
  * How much further it looks when driving towards the viewer. The tilted view shows less road below
- * the car than above it, and the drift gauge covers some of that.
+ * the car than above it, most of all from low down, and the drift gauge covers some of that.
  */
-const LEAD_DOWN = 1.65;
+const LEAD_DOWN = { overhead: 1.65, low: 2.3, chase: 1 } as const;
 /** Share of the look-ahead that goes where the nose points: into the corner before the car gets there. */
 const NOSE_PULL = 0.22;
 
@@ -35,6 +36,9 @@ const BLEND_TIME = 0.7;
 const FINISH_BLEND_TIME = 1.8;
 /** Seconds to make room for the results. */
 const ASIDE_TIME = 0.9;
+
+/** The finish shot stays this far above the ground, metres. */
+const CLEAR_OF_GROUND = 1.2;
 
 /** Trauma lost per second. */
 const CALM = 1.9;
@@ -56,7 +60,8 @@ export class CameraRig {
   private readonly aside = new Glide();
   /** Direction the chase camera looks in, as an angle around +Y. */
   private readonly yaw = new Glide();
-  private angle = 0;
+  /** Starts where neither leg of the start gantry is in front of the car. */
+  private angle = 0.6;
 
   private trauma = 0;
   private shakeScale = 1;
@@ -65,8 +70,12 @@ export class CameraRig {
   /** Where the previous shot stood relative to its subject, to glide away from. */
   private readonly from = { offset: new Vector3(), look: new Vector3(), fov: FOV };
   private readonly now = { offset: new Vector3(), look: new Vector3(), fov: FOV };
+  /** What is on screen: `now`, or somewhere between `from` and `now`. */
+  private readonly seen = { offset: new Vector3(), look: new Vector3(), fov: FOV };
   private blend = 1;
   private blendTime = BLEND_TIME;
+  /** Rolling backwards after having been in reverse, also once the pedal is up. */
+  private backing = false;
 
   private readonly wanted = new Vector3();
   private readonly heading = new Vector3();
@@ -85,26 +94,34 @@ export class CameraRig {
     this.height.set(position.y);
     this.yaw.set(yawOf(forward));
     this.trauma = 0;
+    this.backing = false;
     this.follow(position, 0);
+  }
+
+  /** The car was put somewhere else. The finish shot goes on around it there. */
+  jump(position: Vector3, forward: Vector3): void {
+    if (this.shot === "finish") this.height.set(position.y);
+    else this.snap(position, forward);
   }
 
   update(position: Vector3, velocity: Vector3, forward: Vector3, reversing: boolean, dt: number): void {
     this.cutTo(this.mode, BLEND_TIME);
     const speed = Math.hypot(velocity.x, velocity.z);
+    this.backing = reversing || (this.backing && velocity.dot(forward) < 0);
 
     const { wanted, heading } = this;
     wanted.set(velocity.x, 0, velocity.z);
-    if (!reversing) wanted.multiplyScalar(1 - NOSE_PULL).addScaledVector(heading.set(forward.x, 0, forward.z), speed * NOSE_PULL);
+    if (!this.backing) wanted.multiplyScalar(1 - NOSE_PULL).addScaledVector(heading.set(forward.x, 0, forward.z), speed * NOSE_PULL);
     wanted.multiplyScalar(LOOK_AHEAD).clampLength(0, LONGEST_LEAD);
     // Grows with the share of the lead that points down, so there is no edge to cross while turning.
-    wanted.z *= 1 + (LEAD_DOWN - 1) * smoothstep(0, 0.8, wanted.z / Math.max(wanted.length(), 0.01));
+    wanted.z *= 1 + (LEAD_DOWN[this.mode] - 1) * smoothstep(0, 0.8, wanted.z / Math.max(wanted.length(), 0.01));
     // Up and down a hill the road ahead is higher or lower than the car, so look there. A jump is over before this notices.
     wanted.y = clamp(velocity.y * LOOK_AHEAD, -LONGEST_RISE, LONGEST_RISE);
     this.lead.towards(wanted, LEAD_TIME, dt);
 
     this.zoom.towards(speed, ZOOM_TIME, dt);
     this.height.towards(position.y, HEIGHT_TIME[this.mode], dt);
-    const turn = yawOf(speed > 4 && !reversing ? velocity : forward) - this.yaw.value;
+    const turn = yawOf(speed > 4 && !this.backing ? velocity : forward) - this.yaw.value;
     this.yaw.towards(this.yaw.value + Math.atan2(Math.sin(turn), Math.cos(turn)), YAW_TIME, dt);
     this.follow(position, dt);
   }
@@ -137,7 +154,7 @@ export class CameraRig {
   }
 
   /** A slow circle around the car once the race is over. `beside` moves the car aside for the results. */
-  finish(position: Vector3, beside: boolean, dt: number): void {
+  finish(position: Vector3, beside: boolean, dt: number, terrain: Pick<Terrain, "heightAt"> | null = null): void {
     if (this.cutTo("finish", FINISH_BLEND_TIME)) {
       this.angle = Math.atan2(this.from.offset.x, this.from.offset.z);
       this.aside.set(0);
@@ -150,6 +167,8 @@ export class CameraRig {
     look.set(-Math.cos(this.angle) * this.aside.value, 0.4, Math.sin(this.angle) * this.aside.value);
     offset.x += look.x;
     offset.z += look.z;
+    // Over the top of a bank beside the road, not through it.
+    if (terrain) offset.y = Math.max(offset.y, terrain.heightAt(position.x + offset.x, position.z + offset.z) + CLEAR_OF_GROUND - this.height.value);
     this.now.fov = FOV;
     this.place(this.anchor.copy(position).setY(this.height.value), dt);
   }
@@ -165,9 +184,11 @@ export class CameraRig {
     // The menu's camera is in another place altogether, so there is nothing to glide from.
     const cut = this.shot === "orbit" || shot === "orbit";
     this.shot = shot;
-    this.from.offset.copy(this.now.offset);
-    this.from.look.copy(this.now.look);
-    this.from.fov = this.now.fov;
+    // Not from `now`: the last glide may still be on its way there.
+    this.from.offset.copy(this.seen.offset);
+    this.from.look.copy(this.seen.look);
+    this.from.fov = this.seen.fov;
+    if (cut) this.trauma = 0;
     this.blend = cut ? 1 : 0;
     this.blendTime = seconds;
     return true;
@@ -204,22 +225,22 @@ export class CameraRig {
 
   /** Puts the camera where `now` says, relative to its subject, on the way there from `from`. */
   private place(subject: Vector3, dt: number): void {
-    const { camera, from, now, wanted } = this;
-    let { fov } = now;
-    camera.position.copy(now.offset);
-    wanted.copy(now.look);
+    const { camera, from, now, seen } = this;
+    seen.offset.copy(now.offset);
+    seen.look.copy(now.look);
+    seen.fov = now.fov;
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / this.blendTime);
       const k = smoothstep(0, 1, this.blend);
-      camera.position.lerpVectors(from.offset, now.offset, k);
-      wanted.lerpVectors(from.look, now.look, k);
-      fov = from.fov + (now.fov - from.fov) * k;
+      seen.offset.lerpVectors(from.offset, now.offset, k);
+      seen.look.lerpVectors(from.look, now.look, k);
+      seen.fov = from.fov + (now.fov - from.fov) * k;
     }
-    camera.position.add(subject);
-    camera.lookAt(wanted.add(subject));
+    camera.position.copy(seen.offset).add(subject);
+    camera.lookAt(this.wanted.copy(seen.look).add(subject));
     this.applyShake(dt);
-    if (Math.abs(camera.fov - fov) > 0.01) {
-      camera.fov = fov;
+    if (Math.abs(camera.fov - seen.fov) > 0.01) {
+      camera.fov = seen.fov;
       camera.updateProjectionMatrix();
     }
     camera.updateMatrixWorld();

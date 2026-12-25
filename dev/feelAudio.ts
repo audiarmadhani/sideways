@@ -319,7 +319,7 @@ async function mix(query: URLSearchParams): Promise<void> {
     const run = race(query, audio);
     return (dt, t) => {
       run.frame(dt);
-      if (query.has("events") && Math.abs(t - 6) < dt / 2) audio.event({ kind: "lap", time: 60, best: true });
+      if (query.has("events") && Math.abs(t - 6) < dt / 2) audio.event({ kind: "lap", time: 60, best: true, last: false });
       if (query.has("events") && Math.abs(t - 9) < dt / 2) audio.setPaused(true);
       if (query.has("events") && Math.abs(t - 11) < dt / 2) audio.setPaused(false);
       if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) {

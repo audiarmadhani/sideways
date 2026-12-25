@@ -34,14 +34,16 @@ export interface PlayOptions {
 export class Mixer {
   /** Everything that falls silent when the game is paused. */
   readonly world: GainNode;
+  /** One-off sounds in the world. Replaced to cut off the ones that are still playing. */
+  private shots: GainNode;
   private readonly gate: GainNode;
   private readonly ui: GainNode;
   private readonly volume: GainNode;
   private playing = 0;
   private open = false;
 
-  constructor(readonly context: BaseAudioContext) {
-    this.volume = new GainNode(context, { gain: 0.6 });
+  constructor(readonly context: BaseAudioContext, volume = 0.7) {
+    this.volume = new GainNode(context, { gain: loudness(volume) });
     this.volume.connect(context.destination);
     // The last word: whatever still gets through bends instead of clipping.
     const ceiling = new WaveShaperNode(context, { curve: softCeiling() });
@@ -54,13 +56,14 @@ export class Mixer {
     this.gate.connect(glue);
     this.world = new GainNode(context, { gain: 0.85 });
     this.world.connect(this.gate);
+    this.shots = new GainNode(context);
+    this.shots.connect(this.world);
     this.ui = new GainNode(context, { gain: 0.5 });
     this.ui.connect(limiter);
   }
 
   setVolume(volume: number): void {
-    // Loudness is felt roughly as the square of the level.
-    this.volume.gain.setTargetAtTime(Math.min(1, Math.max(0, volume)) ** 2, this.context.currentTime, 0.03);
+    this.volume.gain.setTargetAtTime(loudness(volume), this.context.currentTime, 0.03);
   }
 
   /** Keeps the world audible for a moment longer. Call every frame. */
@@ -82,8 +85,16 @@ export class Mixer {
     gain.setTargetAtTime(0, now, 0.025);
   }
 
+  /** Cuts off one-off sounds of the world, so an explosion doesn't go on into the next session. */
+  dropShots(): void {
+    const { context } = this;
+    this.shots.gain.setTargetAtTime(0, context.currentTime, 0.025);
+    this.shots = new GainNode(context);
+    this.shots.connect(this.world);
+  }
+
   play(name: SampleName, { gain = 1, pan = 0, rate = 1 }: PlayOptions = {}): void {
-    this.start(this.world, name, gain, pan, rate);
+    this.start(this.shots, name, gain, pan, rate);
   }
 
   playUi(name: SampleName, gain = 1): void {
@@ -106,6 +117,9 @@ export class Mixer {
     source.start();
   }
 }
+
+/** Loudness is felt roughly as the square of the level. */
+const loudness = (volume: number) => Math.min(1, Math.max(0, volume)) ** 2;
 
 /** Straight up to 0.7, then bends towards 0.97. */
 function softCeiling(): Float32Array<ArrayBuffer> {

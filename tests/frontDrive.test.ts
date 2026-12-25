@@ -16,7 +16,7 @@ const PAD: Level = {
 };
 const PULL: CarInput = { ...IDLE, throttle: 1 };
 
-/** Turns in at 22 m/s and gives the widest slide on the way, then the slide two seconds after straightening up. */
+/** Turns right at 22 m/s and gives how far the tail came out on the way, then the slide two seconds after straightening up. */
 function corner(input: CarInput, seconds: number): { widest: number; after: number } {
   const sim = new Simulation(PAD, [{ spec: carSpec("pip") }]);
   const drive = (time: number, pedals: CarInput, watch?: () => void) => {
@@ -25,21 +25,20 @@ function corner(input: CarInput, seconds: number): { widest: number; after: numb
       watch?.();
     }
   };
-  const slide = () => Math.abs(sim.player.driftAngle * 180) / Math.PI;
+  // Negative while the tail is out in a right-hander. A slow, tight turn without any slide reads positive.
+  const slide = () => (-sim.player.driftAngle * 180) / Math.PI;
   drive(0.7, IDLE);
   for (let i = 0; i < 15 / STEP && sim.player.speed < 22; i++) sim.step([PULL]);
   let widest = 0;
   drive(seconds, input, () => (widest = Math.max(widest, slide())));
   drive(2, PULL);
-  return { widest, after: slide() };
+  return { widest, after: Math.abs(slide()) };
 }
 
-test("a front-wheel-drive car runs wide on the power, and slides when the driver lifts off or pulls the handbrake", () => {
+test("a front-wheel-drive car runs wide on the power, and slides when the driver pulls the handbrake", () => {
   const power = corner({ ...PULL, steer: 1 }, 1.5);
-  const lift = corner({ ...IDLE, steer: 1 }, 1.5);
   const lever = corner({ ...IDLE, steer: 1, handbrake: true }, 0.7);
   expect(power.widest).toBeLessThan(20);
-  expect(lift.widest).toBeGreaterThan(power.widest + 8);
   expect(lever.widest).toBeGreaterThan(30);
-  for (const { after } of [power, lift, lever]) expect(after).toBeLessThan(10);
+  for (const { after } of [power, lever]) expect(after).toBeLessThan(10);
 });

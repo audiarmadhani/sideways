@@ -49,7 +49,7 @@ export function createTrial(sim: Simulation, config: SessionConfig): ModeLogic {
             best.save(track.def.id, weather);
           }
           saveBestLap(track.def.id, lap);
-          events.push({ kind: "lap", time: lap, best: isBest });
+          events.push({ kind: "lap", time: lap, best: isBest, last: false });
         }
         recording = new Recording();
         lapStart = crossed;
@@ -66,6 +66,7 @@ export function createTrial(sim: Simulation, config: SessionConfig): ModeLogic {
       return {
         countdown: null,
         wrongWay: progress.wrongWay,
+        astray: progress.astray,
         dots: [
           { x: p.x, z: p.z, heading: car.heading(), colour: config.colour, role: "player" },
           ...(ghost ? [{ x: ghost.position.x, z: ghost.position.z, heading: ghost.heading, colour: "#ffffff", role: "ghost" as const }] : []),
@@ -79,13 +80,14 @@ export function createTrial(sim: Simulation, config: SessionConfig): ModeLogic {
           lastLap,
           bestLap: best?.time ?? null,
           delta: recording && best ? now - best.timeAt(alongLap()) : null,
+          lastCall: null,
           standings: [],
         },
         getaway: null,
       };
     },
 
-    rescuePose: (which) => rescueSpot(track, progress.goodDistance, which, sim.cars),
+    rescuePose: (which) => rescueSpot(track, progress.goodDistance, which, sim),
     ghost: () => (recording && best ? best.at(time - lapStart) : null),
     results: () => null,
     dispose() {},

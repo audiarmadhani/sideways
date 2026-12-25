@@ -41,6 +41,8 @@ export interface Pose {
 }
 
 const SPACING = 2;
+/** Every so many samples get a first look when a point can be anywhere. */
+const GLANCE = 16;
 const MAX_BANK = 0.07;
 /** Road this far above a quay stands on legs, because the quay itself is flat. */
 const OFF_THE_QUAY = 0.35;
@@ -49,12 +51,15 @@ export class Track {
   readonly samples: readonly TrackSample[];
   readonly length: number;
   readonly spacing: number;
+  /** The furthest any sample is from the next one, as `locate` measures it. */
+  private readonly stride: number;
 
   constructor(readonly def: TrackDef) {
     const { samples, length } = sampleTrack(def);
     this.samples = samples;
     this.length = length;
     this.spacing = length / samples.length;
+    this.stride = Math.sqrt(Math.max(...samples.map(({ position }, i) => gapSquared(position, this.at(i + 1).position))));
   }
 
   at(index: number): TrackSample {
@@ -78,15 +83,18 @@ export class Track {
     const from = near ?? 0;
     let best = this.at(from);
     let bestScore = Infinity;
-    for (let i = from - reach; i <= from + reach; i++) {
+    // The answer is at least this close. Knowing that, most of the lap can be skipped: a car asks this for every wheel in every step.
+    let bound = gapSquared(point, best.position);
+    if (near === undefined) for (let i = GLANCE; i < this.samples.length; i += GLANCE) bound = Math.min(bound, gapSquared(point, this.at(i).position));
+    bound = Math.sqrt(bound);
+    for (let i = from - reach; i <= from + reach; ) {
       const sample = this.at(i);
-      const p = sample.position;
-      const dy = (point.y - p.y) * 1.5;
-      const score = (point.x - p.x) ** 2 + (point.z - p.z) ** 2 + dy * dy;
+      const score = gapSquared(point, sample.position);
       if (score < bestScore) {
         bestScore = score;
         best = sample;
       }
+      i += Math.max(1, Math.floor((Math.sqrt(score) - bound) / this.stride));
     }
     const offset = point.clone().sub(best.position);
     const ahead = clamp(offset.dot(best.forward), -this.spacing, this.spacing);
@@ -115,6 +123,12 @@ export class Track {
     const quarter = this.at(0).halfWidth * 0.42;
     return this.pose(-6 - slot * 5.4, slot % 2 === 0 ? -quarter : quarter);
   }
+}
+
+/** Height counts for more, so that a road passing overhead is further away than it looks. */
+function gapSquared(a: Vector3, b: Vector3): number {
+  const dy = (a.y - b.y) * 1.5;
+  return (a.x - b.x) ** 2 + (a.z - b.z) ** 2 + dy * dy;
 }
 
 /** A stretch of centre line, straight or curved, that knows its own length. */

@@ -63,6 +63,7 @@ export class Trails {
   private front: WebGLRenderTarget;
   private back: WebGLRenderTarget;
   private due = 0;
+  private cars: ViewFrame["cars"] = [];
 
   constructor(private readonly renderer: WebGLRenderer, private readonly kind: Ground, snowing: boolean, trash: Trash) {
     const target = () => trash.keep(new WebGLRenderTarget(SIZE, SIZE, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }));
@@ -83,13 +84,20 @@ export class Trails {
 
   update({ dt, focus, cars }: ViewFrame): void {
     this.due = Math.min(this.due + dt, STEP * 2);
-    if (this.due < STEP * 0.98 && this.uniforms.uTrails.value) return;
+    const fresh = cars !== this.cars;
+    if (this.due < STEP * 0.98 && this.uniforms.uTrails.value && !fresh) return;
     const area = this.uniforms.uTrailArea.value;
     const x = Math.round((focus.x - SPAN / 2) / TEXEL) * TEXEL;
     const z = Math.round((focus.z - SPAN / 2 + LEAD) / TEXEL) * TEXEL;
     this.shift.set((x - area.x) / SPAN, (z - area.y) / SPAN);
     area.x = x;
     area.y = z;
+    if (fresh) {
+      // Another drive on the same track begins on fresh ground: everything moves off the map.
+      this.cars = cars;
+      this.last.clear();
+      this.shift.set(1, 1);
+    }
     this.collect(cars);
 
     const { renderer } = this;

@@ -141,6 +141,11 @@ describe("car numbers", () => {
     expect(change("power", "engine", "race")).toBeGreaterThan(50);
     expect(change("topSpeed", "engine", "race")).toBeGreaterThan(0);
     expect(change("sprint", "engine", "race")).toBeLessThan(0);
+    for (const spec of CAR_SPECS) {
+      const times = PARTS.engine.map(({ id }) => carFigure("overtake", spec, { ...STOCK, engine: id }, DRY_ROAD));
+      expect(times, spec.id).toEqual(times.toSorted((a, b) => b - a));
+      expect((times.at(-1) ?? 0) / (times[0] ?? 0), spec.id).toBeLessThan(0.85);
+    }
     expect(change("weight", "weight", "race")).toBeLessThan(-50);
     expect(change("grip", "aero", "wild")).toBeGreaterThan(0);
     expect(change("topSpeed", "aero", "wild")).toBeLessThan(0);

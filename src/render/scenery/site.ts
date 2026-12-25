@@ -65,7 +65,8 @@ export class Site {
     for (const item of level.scatter) this.claimItem(item);
     for (const { position, size } of level.stones) this.claim(position.x, position.z, Math.max(size.x, size.z) * 0.9);
     if (track.def.style === "rally") {
-      for (const { points } of level.barriers) for (const p of points) this.claim(p.x, p.z, 1);
+      // Nobody stands with a rail behind them, so also claim the ground between its ends and the road.
+      for (const { points } of level.barriers) for (const p of points) this.claim(p.x, p.z, Math.max(1, terrain.distanceToRoad(p.x, p.z) - 0.7));
       for (const { position: p } of level.props) this.claim(p.x, p.z, 0.75);
     }
   }

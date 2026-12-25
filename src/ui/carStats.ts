@@ -1,6 +1,7 @@
 import { CAR_SPECS, type CarSpec } from "../sim/carSpecs";
 import { type CarSetup, PART_KINDS, PARTS, STOCK, setupTuning, type TyreKind } from "../sim/parts";
 import { plainGrip, type SurfaceName, type Weather } from "../sim/surfaces";
+import { straightRun } from "../sim/straight";
 import type { Tuning } from "../sim/tuning";
 import { fit } from "./config";
 import { trackFor } from "./trackMap";
@@ -50,6 +51,8 @@ const HUNDRED = 100 / KMH;
 /** Share of the weight on the back wheels under power. */
 const SQUAT = 0.56;
 const SPEED_STEP = 0.25;
+/** The last few centimetres of a stop take long to work out and don't matter, m/s. */
+const WALKING = 0.5;
 
 /** A number worked out from a car's tuning and the grip of the road under it. */
 type Measure = (t: Tuning, ground: number) => number;
@@ -71,18 +74,31 @@ const topSpeed: Measure = (t, ground) => {
 };
 
 /** Seconds from standstill to 100 km/h. */
-const sprint: Measure = (t, ground) => {
-  let seconds = 0;
-  for (let v = 0; v < HUNDRED; v += SPEED_STEP) seconds += (SPEED_STEP * t.mass) / Math.max(pull(t, ground, v), 1);
-  return seconds;
-};
+const sprint: Measure = (t, ground) => straightRun(t, ground, 0, HUNDRED).seconds;
+
+/** Seconds from 100 to 140 km/h. Strong cars spin their wheels up to 100, so it is here that a better engine shows. */
+const overtake: Measure = (t, ground) => straightRun(t, ground, HUNDRED, 140 / KMH).seconds;
 
 /** Sideways grip at 100 km/h, in g of the game's own gravity. */
 const cornering: Measure = (t, ground) =>
   ((t.gripFront + t.gripRear) / 2) * ground * (1 + (t.downforce * HUNDRED ** 2) / (t.mass * t.gravity));
 
 /** Metres to stop from 100 km/h. */
-const braking: Measure = (t, ground) => HUNDRED ** 2 / (2 * Math.min(t.brakeForce / t.mass, cornering(t, ground) * t.gravity));
+const braking: Measure = (t, ground) => straightRun(t, ground, HUNDRED, WALKING).metres;
+
+/** Seconds from one speed to another, leaving out wheelspin and gear changes. */
+const roughRun = (from: number, to: number): Measure => (t, ground) => {
+  let seconds = 0;
+  for (let v = from; v < to; v += SPEED_STEP * 2) seconds += (SPEED_STEP * 2 * t.mass) / Math.max(pull(t, ground, v), 1);
+  return seconds;
+};
+
+/** Good enough to tell which part is the better one, at a fraction of the work. */
+const ROUGH = new Map<Measure, Measure>([
+  [sprint, roughRun(0, HUNDRED)],
+  [overtake, roughRun(HUNDRED, 140 / KMH)],
+  [braking, (t, ground) => HUNDRED ** 2 / Math.min(t.brakeForce / t.mass, cornering(t, ground) * t.gravity)],
+]);
 
 /** What the garage shows, with the way each number should go. */
 export const FIGURES = {
@@ -90,11 +106,12 @@ export const FIGURES = {
   weight: { better: "less", measure: (t) => t.mass },
   topSpeed: { better: "more", measure: topSpeed },
   sprint: { better: "less", measure: sprint },
+  overtake: { better: "less", measure: overtake },
   braking: { better: "less", measure: braking },
   grip: { better: "more", measure: cornering },
 } as const satisfies Record<string, { readonly better: "more" | "less"; readonly measure: Measure }>;
 export type FigureName = keyof typeof FIGURES;
-export const FIGURE_NAMES = ["power", "weight", "topSpeed", "sprint", "braking", "grip"] as const satisfies readonly FigureName[];
+export const FIGURE_NAMES = ["power", "weight", "topSpeed", "sprint", "overtake", "braking", "grip"] as const satisfies readonly FigureName[];
 
 export function carFigure(name: FigureName, spec: CarSpec, setup: CarSetup, road: Road): number {
   return measured(FIGURES[name].measure, spec, setup, road);
@@ -123,11 +140,12 @@ export type Scale = (value: number) => number;
 function scaleFor(measure: Measure, road: Road): Scale {
   const ends = CAR_SPECS.flatMap((spec) => {
     const value = (setup: CarSetup) => measured(measure, spec, setup, road);
+    const rough = (setup: CarSetup) => measured(ROUGH.get(measure) ?? measure, spec, setup, road);
     let low = STOCK;
     let high = STOCK;
     // Parts hardly depend on each other, so the best of each kind makes the best build.
     for (const kind of PART_KINDS) {
-      const options = PARTS[kind].map(({ id }) => ({ id, value: value(fit(STOCK, kind, id)) })).toSorted((a, b) => a.value - b.value);
+      const options = PARTS[kind].map(({ id }) => ({ id, value: rough(fit(STOCK, kind, id)) })).toSorted((a, b) => a.value - b.value);
       low = fit(low, kind, options[0]?.id);
       high = fit(high, kind, options.at(-1)?.id);
     }
@@ -138,10 +156,19 @@ function scaleFor(measure: Measure, road: Road): Scale {
   return (value) => SHORTEST + (1 - SHORTEST) * Math.min(1, Math.max(0, (value - min) / (max - min)));
 }
 
-/** Bars for the garage. Worth keeping: it takes every car and every part to work out. */
-export function figureScales(road: Road): Readonly<Record<FigureName, Scale>> {
+type FigureScales = Readonly<Record<FigureName, Scale>>;
+const garageScales = new Map<string, FigureScales>();
+
+/** Bars for the garage. Kept, because it takes every car and every part to work out, and the menu stands still meanwhile. */
+export function figureScales(road: Road): FigureScales {
+  // The road only counts by its grip.
+  const key = PARTS.tyres.map(({ id }) => roadGrip(road, id)).join();
+  const known = garageScales.get(key);
+  if (known) return known;
   const scale = (name: FigureName) => scaleFor(FIGURES[name].measure, road);
-  return { power: scale("power"), weight: scale("weight"), topSpeed: scale("topSpeed"), sprint: scale("sprint"), braking: scale("braking"), grip: scale("grip") };
+  const scales: FigureScales = { power: scale("power"), weight: scale("weight"), topSpeed: scale("topSpeed"), sprint: scale("sprint"), overtake: scale("overtake"), braking: scale("braking"), grip: scale("grip") };
+  garageScales.set(key, scales);
+  return scales;
 }
 
 export const STAT_NAMES = ["speed", "acceleration", "grip", "slide", "weight"] as const;
