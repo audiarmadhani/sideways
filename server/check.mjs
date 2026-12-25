@@ -78,11 +78,13 @@ const [keeper, other] = kept.id === b.id ? [b, c] : [c, b];
 move(keeper, [slotOf(keeper), 0], 0.3); await other.until("the AI from its new keeper", (x) => x.got("move").at(-1).time === 0.3);
 
 keeper.send({ kind: "lap", race: 1, slot: 0, best: 31.5 }); other.send({ kind: "lap", race: 1, slot: 1, best: 9 });
+// Two connections have no order between them: without this the seat below may change hands before the lap arrives, and then the lap counts.
+await wait(400);
 b.socket.close(); await c.until("someone leaving", (x) => x.got("gone")[0]); await c.until("the AI moving on again", (x) => x.got("keeper").at(-1).id === c.id); check("the seat is gone", c.got("gone")[0].slot === slotOf(b));
 const until = go.at + 6300; const beat = setInterval(() => { c.send({ kind: "move", race: 1, time: (Date.now() - go.at) / 1000, cars: [car(slotOf(c), 90), car(0, 80), car(1, 70)] }); }, 50); await wait(Math.max(0, until - Date.now())); clearInterval(beat);
 const now = (Date.now() - go.at) / 1000;
 c.send({ kind: "finish", race: 1, slot: slotOf(c), total: now, best: now }); await a.until("a finish", (x) => x.got("finish")[0]); check("the finish arrives", Math.abs(a.got("finish")[0].total - now) < 0.001);
-const last = await a.until("the last call", (x) => x.got("last")[0]); check("the others hear how long they have", Math.abs(last.at - Date.now() - 60_000) < 1500 && c.got("last")[0]?.at === last.at, last.at - Date.now());
+const last = await a.until("the last call", (x) => x.got("last")[0]); await c.until("the last call", (x) => x.got("last")[0]); check("the others hear how long they have", Math.abs(last.at - Date.now() - 60_000) < 1500 && c.got("last")[0]?.at === last.at, last.at - Date.now());
 a.send({ kind: "quit", race: 0 }); await wait(200); check("leaving an earlier race doesn't count for this one", c.got("over").length === 0);
 a.send({ kind: "quit", race: 1 }); await c.until("the end", (x) => x.got("over")[0]); await c.until("the lobby", (x) => x.room.phase === "lobby"); check("the race ends when nobody is left driving", c.room.players.length === 3);
 const { rows, time } = c.got("over")[0], row = (slot) => JSON.stringify(rows.find((r) => r.slot === slot));
@@ -101,8 +103,10 @@ const many = []; for (let i = 0; i < 8; i++) { const x = new Client(code, `N${i}
 check("the ninth is one too many", many.filter((x) => x.closed === 4002).length === 1, many.map((x) => x.closed).join());
 const flood = many[0]; for (let i = 0; i < 300; i++) flood.send({ kind: "ping", sent: i }); await flood.until("the last answer", (x) => x.got("pong").at(-1)?.sent === 299); check("a connection that hung for a while is forgiven", flood.closed === null, flood.closed);
 for (let i = 0; i < 3500; i++) flood.send({ kind: "ping", sent: i }); await flood.until("being cut off", (x) => x.closed); check("a flood is cut off", flood.closed === 4006, flood.closed);
-for (const x of [...many, back]) x.socket.close(); await wait(700);
-check("an empty room is off the list", !(await (await fetch(new URL("rooms", base))).json()).some((r) => r.code === code));
+for (const x of [...many, back]) x.socket.close();
+const onList = async () => (await (await fetch(new URL("rooms", base))).json()).some((r) => r.code === code);
+let still = true; for (const end = Date.now() + 10_000; still && Date.now() < end; ) { await wait(300); still = await onList(); }
+check("an empty room is off the list", !still);
 check("other websites are refused", (await fetch(new URL("rooms", base), { headers: { Origin: "https://example.com" } })).status === 403);
 await alive.until("the dead host to go", (x) => x.room.players.length === 1, born + VISIBLE_SILENT + 10_000 - Date.now()); clearInterval(alive25);
 check("a dead connection is dropped after a minute", alive.room.host === alive.id && alive.closed === null && Date.now() - born > VISIBLE_SILENT - 1000, `${Date.now() - born} ms`);
